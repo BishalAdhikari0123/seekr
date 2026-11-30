@@ -20,7 +20,7 @@ from app.connectors import (
 )
 from app.core.environment import load_local_environment
 from app.models.entities import Job, Skill
-from app.pipeline.cleaning import JobCleaningError, clean_jobs
+from app.pipeline.cleaning import JobCleaningError, clean_job
 from app.pipeline.deduplication import deduplicate_jobs
 from app.pipeline.skills import SkillExtractor
 from app.services.embeddings import (
@@ -92,8 +92,21 @@ def _upsert_jobs(
     *,
     embedding_service: EmbeddingService,
     skill_extractor: SkillExtractor,
-) -> tuple[int, int]:
-    cleaned = clean_jobs(listings)
+) -> tuple[int, int, int]:
+    cleaned = []
+    skipped = 0
+    for listing in listings:
+        try:
+            cleaned.append(clean_job(listing))
+        except JobCleaningError as exc:
+            logger.warning(
+                "Skipping invalid listing source=%s id=%s: %s",
+                listing.source,
+                listing.source_job_id,
+                exc,
+            )
+            skipped += 1
+
     unique_jobs = deduplicate_jobs(cleaned).unique_jobs
     upserted = 0
     jobs_by_key: dict[tuple[str, str], Job] = {}
@@ -157,11 +170,11 @@ def _upsert_jobs(
             upserted += 1
 
         session.commit()
-    except (JobCleaningError, EmbeddingDependencyError, SQLAlchemyError):
+    except (EmbeddingDependencyError, SQLAlchemyError):
         session.rollback()
         raise
 
-    return len(listings), upserted
+    return len(listings), upserted, skipped
 
 
 def _parse_args() -> argparse.Namespace:
@@ -194,7 +207,7 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-async def _run(args: argparse.Namespace) -> tuple[int, int]:
+async def _run(args: argparse.Namespace) -> tuple[int, int, int]:
     load_local_environment()
     connectors = _configured_connectors(args.sources)
     query = JobSearchQuery(
@@ -216,10 +229,12 @@ async def _run(args: argparse.Namespace) -> tuple[int, int]:
 
 
 def main() -> None:
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     args = _parse_args()
     try:
-        fetched, saved = asyncio.run(_run(args))
+        fetched, saved, skipped = asyncio.run(_run(args))
     except (ConnectorError, EmbeddingDependencyError, JobCleaningError, SQLAlchemyError, ValueError) as exc:
         raise SystemExit(f"Job ingestion failed: {exc}") from exc
     logger.info(
@@ -227,6 +242,8 @@ def main() -> None:
         fetched,
         saved,
     )
+    if skipped:
+        logger.info("Skipped %s invalid listings; see warnings above.", skipped)
 
 
 if __name__ == "__main__":

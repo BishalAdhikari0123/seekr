@@ -5,12 +5,11 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Sequence
+from typing import Protocol, Sequence
 
 from rapidfuzz.fuzz import token_set_ratio
 
 from app.pipeline.cleaning import (
-    CleanedJob,
     normalize_company,
     normalize_salary_period,
     normalize_title_key,
@@ -47,6 +46,19 @@ _SENIORITY_RANKS = {
     "executive": 6,
 }
 _FRESHNESS_HALF_LIFE_DAYS = 30.0
+
+
+class MatchableJob(Protocol):
+    normalized_title: str
+    company_name: str
+    location: str | None
+    work_mode: str | None
+    seniority: str | None
+    minimum_salary: Decimal | None
+    maximum_salary: Decimal | None
+    salary_currency: str | None
+    salary_period: str | None
+    posted_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -171,7 +183,7 @@ def _normalize_similarity(similarity: float | None) -> tuple[float, float]:
     return (max(-1.0, min(1.0, similarity)) + 1.0) / 2.0, 1.0
 
 
-def _salary_fit(profile: MatchProfile, job: CleanedJob) -> tuple[float, float]:
+def _salary_fit(profile: MatchProfile, job: MatchableJob) -> tuple[float, float]:
     if profile.minimum_salary is None and profile.maximum_salary is None:
         return 0.5, 0.0
     if (
@@ -224,7 +236,7 @@ def _salary_fit(profile: MatchProfile, job: CleanedJob) -> tuple[float, float]:
     return sum(scores) / len(scores), 1.0
 
 
-def _location_fit(profile: MatchProfile, job: CleanedJob) -> tuple[float, float]:
+def _location_fit(profile: MatchProfile, job: MatchableJob) -> tuple[float, float]:
     components: list[float] = []
     if profile.preferred_work_modes:
         if job.work_mode is None:
@@ -246,7 +258,7 @@ def _location_fit(profile: MatchProfile, job: CleanedJob) -> tuple[float, float]
     return sum(components) / len(components), 1.0
 
 
-def _title_fit(profile: MatchProfile, job: CleanedJob) -> tuple[float, float]:
+def _title_fit(profile: MatchProfile, job: MatchableJob) -> tuple[float, float]:
     if not profile.preferred_titles:
         return 0.5, 0.0
     return (
@@ -258,7 +270,7 @@ def _title_fit(profile: MatchProfile, job: CleanedJob) -> tuple[float, float]:
     )
 
 
-def _freshness(job: CleanedJob, now: datetime) -> tuple[float, float]:
+def _freshness(job: MatchableJob, now: datetime) -> tuple[float, float]:
     if job.posted_at is None:
         return 0.5, 0.0
     if job.posted_at.tzinfo is None or now.tzinfo is None:
@@ -274,7 +286,7 @@ def _freshness(job: CleanedJob, now: datetime) -> tuple[float, float]:
 
 def score_heuristic(
     profile: MatchProfile,
-    job: CleanedJob,
+    job: MatchableJob,
     *,
     job_skills: Sequence[str],
     critical_skills: Sequence[str] = (),
@@ -352,7 +364,8 @@ def score_heuristic(
         + 0.10 * freshness_fit
         - 0.20 * missing_critical_ratio
     )
-    is_blacklisted = job.company_key in profile.blacklisted_companies
+    company_key = normalize_company(job.company_name)[1]
+    is_blacklisted = company_key in profile.blacklisted_companies
     if is_blacklisted:
         score = 0.0
 

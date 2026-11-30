@@ -104,10 +104,58 @@ def test_upsert_jobs_reuses_skill_rows_and_creates_embeddings() -> None:
 
     jobs = [item for item in session.added if isinstance(item, Job)]
     skills = [item for item in session.added if isinstance(item, Skill)]
-    assert counts == (2, 2)
+    assert counts == (2, 2, 0)
     assert len(jobs) == 2
     assert {skill.canonical_name for skill in skills} == {"Python", "SQL"}
     assert jobs[0].skills == jobs[1].skills
     assert all(job.embedding_model == "test-embeddings" for job in jobs)
     assert session.committed
     assert not session.rolled_back
+
+
+def test_upsert_jobs_skips_invalid_listing_without_dropping_valid_jobs() -> None:
+    class FakeSession:
+        def __init__(self) -> None:
+            self.added: list[object] = []
+            self.committed = False
+
+        def scalar(self, statement: object) -> None:
+            return None
+
+        def add(self, instance: object) -> None:
+            self.added.append(instance)
+
+        def commit(self) -> None:
+            self.committed = True
+
+        def rollback(self) -> None:
+            raise AssertionError("invalid listings should not roll back valid jobs")
+
+    class FakeEmbeddingService:
+        model_name = "test-embeddings"
+
+        def job_text(self, job: Job) -> str:
+            return job.title + job.description
+
+        def content_hash(self, text: str) -> str:
+            return text
+
+        def embed_text(self, text: str) -> list[float]:
+            return [1.0] + [0.0] * 383
+
+    session = FakeSession()
+    counts = ingest_jobs._upsert_jobs(
+        session,  # type: ignore[arg-type]
+        [
+            _raw_job("invalid", "Ltd", "Python SQL"),
+            _raw_job("valid", "Example Co", "Python SQL"),
+        ],
+        embedding_service=FakeEmbeddingService(),  # type: ignore[arg-type]
+        skill_extractor=SkillExtractor(),
+    )
+
+    saved_jobs = [item for item in session.added if isinstance(item, Job)]
+    assert counts == (2, 1, 1)
+    assert len(saved_jobs) == 1
+    assert saved_jobs[0].source_job_id == "valid"
+    assert session.committed

@@ -5,6 +5,7 @@ import pytest
 
 from app.connectors.base import RawJob
 from app.matching import MATCH_FEATURE_NAMES, MatchProfile, score_heuristic
+from app.models.entities import Job
 from app.pipeline.cleaning import clean_job
 
 
@@ -69,6 +70,38 @@ def test_blacklisted_company_is_zero_scored_and_salary_units_are_not_guessed() -
     assert result.is_blacklisted
     assert result.score == 0
     assert result.features.salary_known == 0
+
+
+def test_persisted_job_can_be_scored_without_cleaning_only_company_key() -> None:
+    cleaned = make_clean_job()
+    job = Job(
+        source=cleaned.source,
+        source_job_id=cleaned.source_job_id,
+        title=cleaned.title,
+        normalized_title=cleaned.normalized_title,
+        company_name=cleaned.company_name,
+        description=cleaned.description,
+        canonical_url=cleaned.canonical_url,
+        location=cleaned.location,
+        work_mode=cleaned.work_mode,
+        seniority=cleaned.seniority,
+        minimum_salary=cleaned.minimum_salary,
+        maximum_salary=cleaned.maximum_salary,
+        salary_currency=cleaned.salary_currency,
+        salary_period=cleaned.salary_period,
+        posted_at=cleaned.posted_at,
+        fetched_at=cleaned.fetched_at,
+    )
+    profile = MatchProfile(
+        skills=frozenset(),
+        blacklisted_companies=frozenset({"Example Limited"}),
+    )
+
+    result = score_heuristic(profile, job, job_skills=[])
+
+    assert not hasattr(job, "company_key")
+    assert result.is_blacklisted
+    assert result.score == 0
 
 
 def test_profile_rejects_reversed_salary_range() -> None:
