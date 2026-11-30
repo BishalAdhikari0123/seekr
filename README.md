@@ -1,0 +1,192 @@
+# Seekr
+
+Seekr is a personal-first, Python-based job matching and application assistant.
+It finds relevant listings, explains matches, helps tailor CVs and cover letters,
+and tracks applications. It never submits applications automatically.
+
+## Status
+
+The MVP backend is implemented through the FastAPI API, matching pipeline,
+training script, tailoring service, evaluation helpers, and internal analytics.
+Next.js is intentionally not included yet.
+
+| Area | Implemented |
+|---|---|
+| Infrastructure | PostgreSQL 16 + pgvector, Redis, Docker Compose |
+| Schema | SQLAlchemy models and initial Alembic migration |
+| Ingestion | Adzuna and Greenhouse connectors |
+| Processing | Cleaning, deduplication, alias skill extraction |
+| Matching | Cached embeddings, pgvector retrieval, heuristic scorer |
+| Ranking | Grouped LightGBM LambdaRank training script |
+| API | Auth, profiles, CV parsing, matches, applications, feedback, privacy |
+| Tailoring | Anthropic structured output with evidence validation |
+| Analytics | Jupyter EDA/evaluation notebook and Streamlit dashboard |
+
+## Architecture
+
+- `backend/app/models` — SQLAlchemy entities
+- `backend/app/api` — FastAPI routes and Pydantic schemas
+- `backend/app/connectors` — source-specific job ingestion
+- `backend/app/pipeline` — cleaning, deduplication, and skill extraction
+- `backend/app/services` — embeddings, CV parsing, storage, and tailoring
+- `backend/app/matching.py` — job-relevant heuristic features and score
+- `backend/scripts/train_reranker.py` — grouped ranking model training
+- `backend/app/evaluation.py` — ranking and descriptive audit-gap metrics
+- `backend/app/analytics/dashboard.py` — internal Streamlit dashboard
+- `backend/notebooks/job_matching_eda.ipynb` — EDA and evaluation notebook
+
+## Local prerequisites
+
+- Windows PowerShell or a POSIX shell
+- Python 3.12
+- Docker with Docker Compose
+- PostgreSQL and Redis are supplied by Compose
+
+## Environment setup
+
+Copy `.env.example` to `.env`. Do not commit `.env`.
+
+Generate the Fernet encryption key with:
+
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Set `PII_ENCRYPTION_KEY`, `EMAIL_LOOKUP_SECRET`, and `JWT_SECRET` to separate,
+strong values. The email and JWT values must be at least 32 characters.
+
+Create a virtual environment and install dependencies:
+
+```powershell
+python -m venv .venv
+.\\.venv\\Scripts\\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r backend/requirements-dev.txt
+python -m pip install -r backend/requirements-ml.txt
+python -m pip install -r backend/requirements-training.txt
+python -m pip install -r backend/requirements-analytics.txt
+```
+
+The optional ML and training environments may have heavier native dependencies.
+The base API can run without installing `requirements-ml.txt` or
+`requirements-training.txt`.
+
+Start PostgreSQL and Redis:
+
+```powershell
+docker compose up -d db redis
+docker compose ps
+```
+
+Apply the migration from the repository root:
+
+```powershell
+alembic -c backend/alembic.ini upgrade head
+```
+
+Run the API:
+
+```powershell
+$env:PYTHONPATH="backend"
+uvicorn app.main:app --reload
+```
+
+Open `http://127.0.0.1:8000/docs` in development mode. Set `APP_ENV=production`
+to disable interactive API documentation.
+
+Run the analytics dashboard:
+
+```powershell
+$env:PYTHONPATH="backend"
+streamlit run backend/app/analytics/dashboard.py
+```
+
+Open `backend/notebooks/job_matching_eda.ipynb` in Jupyter or VS Code. Set
+`SEEKR_EVALUATION_CSV` only when a local, labeled evaluation CSV is available.
+
+## External integrations
+
+Adzuna requires `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, and a two-letter
+`ADZUNA_COUNTRY`. Greenhouse requires `GREENHOUSE_BOARDS` as JSON mapping board
+tokens to company names, for example `{"example":"Example Ltd"}`. Connector
+calls must respect source terms and rate limits.
+
+CV parsing and tailoring require `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`.
+CV parsing and tailoring are opt-in. The tailoring API sends structured CV facts
+and the selected job description to Anthropic only after explicit consent.
+
+Never place third-party job-site passwords in this repository or user database.
+
+## Testing
+
+Run the complete test suite:
+
+```powershell
+$env:PYTHONPATH="backend"
+python -m pytest backend/tests -q
+```
+
+Generate the migration as static SQL:
+
+```powershell
+alembic -c backend/alembic.ini upgrade head --sql
+```
+
+## Evaluation data format
+
+The ranking scripts and evaluator expect these CSV columns:
+
+```text
+user_id,job_id,label,score
+```
+
+Labels are ordinal integers from 0 to 4. `user_id` groups and splits validation;
+it is not a model feature. `MATCH_FEATURE_NAMES` is the enforced allowlist.
+
+An optional `audit_group` column may be used for aggregate descriptive fairness
+analysis. Audit groups must not be model features. The project must not include
+names, photos, or age proxies in matching features.
+
+## Privacy, consent, and deletion
+
+- PII and CV data use Fernet encryption; email lookup uses HMAC-SHA256.
+- CV parsing and tailoring require a stored consent version and timestamp.
+- `/account/export` returns account data and CV download references.
+- `/account` deletion removes the account and attempts encrypted CV file cleanup.
+- Key rotation and database backup encryption require an operational plan.
+- Account deletion should be tested with object storage and database backup policy
+  before production use.
+
+## Legal and safety boundaries
+
+Only use documented, permitted APIs or public feeds. The MVP excludes LinkedIn and
+Indeed scraping and never stores candidate job-site passwords.
+
+Job-source terms, copyright, data retention, personal-data minimization, and
+cross-border transfer obligations should be reviewed for the deployment country.
+Matching explanations and tailoring outputs must be reviewed by the user; generated
+text is not automatically submitted.
+
+## Roadmap
+
+### Near term
+
+- Live database and Docker smoke tests
+- GitHub Actions CI for tests and offline migration checks
+- Source scheduling with Celery and Redis
+- Persistent digest queue and email provider
+- Daily/weekly job ingestion cadence
+- Lightweight ingestion and API logging dashboard
+
+### Later
+
+- Next.js public frontend
+- Salary quantile estimation
+- Calibrated LightGBM deployment after sufficient feedback labels
+- ESCO taxonomy integration
+- MLflow experiment tracking
+- SHAP explanations and bias monitoring
+- Key rotation, secret manager, and object storage
+- GDPR rights workflows and retention automation
+- Production authentication hardening and rate limiting
+- Postgres backup, restore, and disaster recovery procedures
