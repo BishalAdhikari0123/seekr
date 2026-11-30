@@ -12,9 +12,9 @@ Next.js is intentionally not included yet.
 
 | Area | Implemented |
 |---|---|
-| Infrastructure | PostgreSQL 16 + pgvector, Redis, Docker Compose |
+| Infrastructure | PostgreSQL 16 + pgvector, Redis, Docker Compose, Celery worker/Beat |
 | Schema | SQLAlchemy models and initial Alembic migration |
-| Ingestion | Adzuna and Greenhouse connectors |
+| Ingestion | Adzuna and Greenhouse connectors, manual and scheduled ingestion |
 | Processing | Cleaning, deduplication, alias skill extraction |
 | Matching | Cached embeddings, pgvector retrieval, heuristic scorer |
 | Ranking | Grouped LightGBM LambdaRank training script |
@@ -27,6 +27,7 @@ Next.js is intentionally not included yet.
 - `backend/app/models` — SQLAlchemy entities
 - `backend/app/api` — FastAPI routes and Pydantic schemas
 - `backend/app/connectors` — source-specific job ingestion
+- `backend/app/tasks.py` and `backend/app/celery_app.py` — scheduled ingestion task and daily Celery Beat schedule
 - `backend/app/pipeline` — cleaning, deduplication, and skill extraction
 - `backend/app/services` — embeddings, CV parsing, storage, and tailoring
 - `backend/app/matching.py` — job-relevant heuristic features and score
@@ -107,9 +108,9 @@ sign-out.
 
 ### Ingest public job listings
 
-The source connectors do not run automatically. Configure Adzuna credentials
-or public Greenhouse board tokens in the repository's local `.env`, install the
-ML dependencies for job embeddings, then run a one-time import from PowerShell:
+For a one-time import, configure Adzuna credentials or public Greenhouse board
+tokens in the repository's local `.env`, install the ML dependencies for job
+embeddings, then run this command from PowerShell:
 
 ```powershell
 python -m pip install -r backend/requirements-ml.txt
@@ -122,8 +123,44 @@ explicitly, pass `--sources adzuna` or `--sources greenhouse`. Adzuna needs
 `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, and `ADZUNA_COUNTRY` (`gb` for the UK).
 Greenhouse needs `GREENHOUSE_BOARDS` as a JSON object mapping public board
 tokens to company names. Listings are cleaned, deduplicated, skill-tagged,
-embedded, and upserted into PostgreSQL. Re-run the command when you want fresh
-listings; automatic scheduling is not configured.
+embedded, and upserted into PostgreSQL.
+
+### Schedule daily ingestion
+
+Scheduled imports use Celery with Redis as the broker. Add an explicit search
+list to `.env`; keep the default source as Greenhouse unless Adzuna credentials
+have been rotated and configured:
+
+```dotenv
+JOB_INGEST_SEARCHES=[{"query":"data engineer","location":"London"},{"query":"data analyst","location":"London"}]
+JOB_INGEST_SOURCES=greenhouse
+JOB_INGEST_PAGES=2
+JOB_INGEST_HOUR_UTC=8
+JOB_INGEST_MINUTE_UTC=0
+CELERY_BROKER_URL=redis://localhost:6379/0
+```
+
+The search setting must be valid JSON. `JOB_INGEST_SOURCES` accepts
+comma-separated `greenhouse` and/or `adzuna` values. Pages are limited to 1–10;
+the daily schedule uses UTC. Scheduled ingestion raises a configuration error
+when no searches are supplied rather than silently doing nothing.
+
+Start Redis and PostgreSQL with `docker compose up -d db redis`. In two separate
+PowerShell windows, start the worker and Beat scheduler from the repository root:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path backend).Path
+python -m celery -A app.celery_app:celery_app worker --pool=solo --loglevel=INFO
+```
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path backend).Path
+python -m celery -A app.celery_app:celery_app beat --loglevel=INFO
+```
+
+Install the base and ML dependencies before running the worker. The scheduler
+only fetches public listings from the configured sources; it does not apply to
+jobs or send user data to job boards.
 
 After ingestion, add skills or target job titles in **Your profile** and refresh
 matches. Matching returns no results until both jobs have been ingested and the

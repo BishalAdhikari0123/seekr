@@ -209,6 +209,7 @@ class MatchResponse(BaseModel):
     job_id: UUID
     title: str
     company_name: str
+    source: str
     canonical_url: str
     score: float
     why_matches: list[str]

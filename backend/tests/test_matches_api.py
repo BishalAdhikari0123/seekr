@@ -49,6 +49,65 @@ def test_matches_reads_salary_period_and_returns_empty_when_no_jobs(
     assert result == []
 
 
+def test_matches_include_the_listing_source(monkeypatch) -> None:
+    preferences = UserPreferences(
+        user_id=uuid4(),
+        target_titles=["Data Scientist"],
+        preferred_locations=[],
+        work_modes=[],
+        blacklisted_companies=[],
+    )
+    profile_user = SimpleNamespace(
+        preferences=preferences,
+        skills=[],
+        cv_documents=[],
+    )
+    job = SimpleNamespace(
+        id=uuid4(),
+        source="greenhouse",
+        title="Data Scientist",
+        normalized_title="data scientist",
+        company_name="Example Ltd",
+        canonical_url="https://example.test/jobs/1",
+        location=None,
+        work_mode=None,
+        seniority=None,
+        minimum_salary=None,
+        maximum_salary=None,
+        salary_currency=None,
+        salary_period=None,
+        posted_at=None,
+    )
+
+    class FakeSession:
+        def scalar(self, statement):
+            return profile_user
+
+        def execute(self, statement):
+            return SimpleNamespace(all=lambda: [])
+
+    class FakeEmbeddingService:
+        model_name = "test-model"
+
+        def embed_text(self, text: str) -> list[float]:
+            return [0.0, 1.0]
+
+    monkeypatch.setattr(matches, "_embedding_service", FakeEmbeddingService)
+    monkeypatch.setattr(
+        matches,
+        "retrieve_similar_jobs",
+        lambda *args, **kwargs: [SimpleNamespace(job=job, similarity=0.8)],
+    )
+
+    result = matches.get_matches(
+        limit=20,
+        user=SimpleNamespace(id=preferences.user_id),
+        session=FakeSession(),
+    )
+
+    assert result[0].source == "greenhouse"
+
+
 def test_matches_returns_actionable_503_when_embedding_dependency_is_missing(
     monkeypatch,
 ) -> None:

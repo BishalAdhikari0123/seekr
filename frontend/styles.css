@@ -120,6 +120,7 @@ input::placeholder { color: #a4aaa4; }
 .match-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; }
 .match-title { margin: 0; color: var(--ink); text-decoration: none; font: 700 15px "Segoe UI", sans-serif; }
 .match-company { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+.source-badge { display: inline-flex; width: fit-content; margin-top: 7px; padding: 4px 7px; border-radius: 5px; color: #607466; background: #eef2ec; font-size: 9px; font-weight: 600; }
 .score-pill { flex: 0 0 auto; padding: 6px 9px; border-radius: 20px; color: var(--green); background: #e8efe7; font-size: 10px; font-weight: 700; }
 .match-description { margin: 14px 0; color: #6d776f; font-size: 11px; line-height: 1.6; }
 .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 11px 0; }

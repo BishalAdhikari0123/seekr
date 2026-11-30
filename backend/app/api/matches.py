@@ -184,6 +184,7 @@ def get_matches(
                     job_id=job.id,
                     title=job.title,
                     company_name=job.company_name,
+                    source=job.source,
                     canonical_url=job.canonical_url,
                     score=result.score,
                     why_matches=_why_matches(result),

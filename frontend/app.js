@@ -147,6 +147,19 @@ function addTagRow(parent, values, missing = false) {
   parent.append(row);
 }
 
+function formatJobSource(source) {
+  const normalized = typeof source === "string" ? source.trim() : "";
+  if (!normalized) return "Unknown";
+  const knownSources = {
+    adzuna: "Adzuna",
+    greenhouse: "Greenhouse",
+  };
+  return (
+    knownSources[normalized.toLowerCase()] ||
+    normalized.replace(/[_-]+/g, " ").replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+  );
+}
+
 function renderMatches(matches) {
   const container = $("#matches-list");
   container.replaceChildren();
@@ -174,7 +187,10 @@ function renderMatches(matches) {
     const company = document.createElement("p");
     company.className = "match-company";
     company.textContent = match.company_name;
-    identity.append(title, company);
+    const source = document.createElement("span");
+    source.className = "source-badge";
+    source.textContent = `Source: ${formatJobSource(match.source)}`;
+    identity.append(title, company, source);
     const score = document.createElement("span");
     score.className = "score-pill";
     score.textContent = `${Math.round(match.score * 100)}% fit`;

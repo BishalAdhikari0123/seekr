@@ -3,10 +3,12 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 
+import pytest
+
 from app.connectors.base import JobSearchQuery, RawJob
 from app.models.entities import Job, Skill
 from app.pipeline.skills import SkillExtractor
-from scripts import ingest_jobs
+from app.services import job_ingestion
 
 
 def _raw_job(
@@ -48,7 +50,7 @@ def test_fetch_listings_pages_and_closes_connectors() -> None:
 
     connector = FakeConnector()
     listings = asyncio.run(
-        ingest_jobs._fetch_listings(
+        job_ingestion.fetch_listings(
             [connector],
             JobSearchQuery(page_size=2),
             pages=4,
@@ -58,6 +60,29 @@ def test_fetch_listings_pages_and_closes_connectors() -> None:
     assert connector.pages == [1, 2]
     assert connector.closed
     assert len(listings) == 3
+
+
+def test_fetch_listings_closes_connectors_for_invalid_page_limit() -> None:
+    class FakeConnector:
+        closed = False
+
+        async def fetch_jobs(self, query: JobSearchQuery) -> list[RawJob]:
+            raise AssertionError("invalid page limits must not fetch")
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    connector = FakeConnector()
+    with pytest.raises(ValueError, match="pages must be between"):
+        asyncio.run(
+            job_ingestion.fetch_listings(
+                [connector],
+                JobSearchQuery(page_size=2),
+                pages=11,
+            )
+        )
+
+    assert connector.closed
 
 
 def test_upsert_jobs_reuses_skill_rows_and_creates_embeddings() -> None:
@@ -92,7 +117,7 @@ def test_upsert_jobs_reuses_skill_rows_and_creates_embeddings() -> None:
             return [1.0] + [0.0] * 383
 
     session = FakeSession()
-    counts = ingest_jobs._upsert_jobs(
+    counts = job_ingestion.upsert_jobs(
         session,  # type: ignore[arg-type]
         [
             _raw_job("one", "Company One", "Python SQL"),
@@ -144,7 +169,7 @@ def test_upsert_jobs_skips_invalid_listing_without_dropping_valid_jobs() -> None
             return [1.0] + [0.0] * 383
 
     session = FakeSession()
-    counts = ingest_jobs._upsert_jobs(
+    counts = job_ingestion.upsert_jobs(
         session,  # type: ignore[arg-type]
         [
             _raw_job("invalid", "Ltd", "Python SQL"),
