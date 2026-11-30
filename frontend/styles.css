@@ -154,6 +154,7 @@ input::placeholder { color: #a4aaa4; }
 .cv-item { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 11px 12px; border-radius: 7px; background: #f7f8f4; }
 .cv-item strong { font-size: 10px; }
 .cv-item .muted { margin: 4px 0 0; font-size: 9px; }
+.cv-parse-status:not(:empty) { max-width: 620px; margin: 8px 0 0; color: #a1453e; font-size: 11px; line-height: 1.45; }
 .cv-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .cv-actions .button { min-height: 31px; padding: 0 9px; font-size: 9px; }
 .tailoring-dialog { width: min(720px, calc(100vw - 30px)); max-height: 85vh; padding: 25px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--white); box-shadow: var(--shadow); }

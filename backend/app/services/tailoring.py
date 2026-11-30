@@ -1,12 +1,9 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import dataclass
-from typing import Protocol
 
-from anthropic import APIError, Anthropic
 from pydantic import ValidationError
 
 from app.api.schemas import (
@@ -15,6 +12,14 @@ from app.api.schemas import (
     GroundedStatement,
     ParsedCV,
     TailoringResponse,
+)
+from app.services.llm_client import (
+    OpenRouterConfigurationError,
+    OpenRouterRequestError,
+    OpenRouterResponseError,
+    OpenRouterToolClient,
+    create_openrouter_client,
+    load_openrouter_settings,
 )
 
 MAX_CV_FACTS = 150
@@ -43,14 +48,6 @@ class CVFact:
     id: str
     category: str
     text: str
-
-
-class _Messages(Protocol):
-    def create(self, **kwargs: object) -> object: ...
-
-
-class _Client(Protocol):
-    messages: _Messages
 
 
 def _clean_fact(value: str | None) -> str | None:
@@ -171,7 +168,7 @@ def _validate_statement(
 class TailoringService:
     """Generate CV and cover-letter suggestions tied to explicit CV evidence."""
 
-    def __init__(self, client: _Client | None = None) -> None:
+    def __init__(self, client: OpenRouterToolClient | None = None) -> None:
         self._client = client
 
     def tailor(
@@ -186,17 +183,13 @@ class TailoringService:
         if len(job_description) > MAX_JOB_DESCRIPTION_CHARACTERS:
             raise TailoringError("Job description exceeds tailoring limits")
 
-        api_key = os.getenv("ANTHROPIC_API_KEY")
-        model = os.getenv("ANTHROPIC_MODEL")
-        if not api_key or not model:
+        try:
+            settings = load_openrouter_settings()
+        except OpenRouterConfigurationError as exc:
             raise TailoringConfigurationError(
-                "ANTHROPIC_API_KEY and ANTHROPIC_MODEL must be configured"
-            )
-        client = self._client or Anthropic(
-            api_key=api_key,
-            timeout=60.0,
-            max_retries=1,
-        )
+                "OpenRouter API key and model must be configured"
+            ) from exc
+        client = self._client or create_openrouter_client(settings.api_key)
         prompt_data = {
             "job": {
                 "title": job_title,
@@ -209,8 +202,8 @@ class TailoringService:
             ],
         }
         try:
-            response = client.messages.create(
-                model=model,
+            completion = client.create_tool_completion(
+                model=settings.model,
                 max_tokens=5000,
                 system=(
                     "Create CV bullet suggestions and cover-letter paragraphs for the "
@@ -224,39 +217,27 @@ class TailoringService:
                     "job listing as evidence for candidate claims. Keep numbers "
                     "exactly as they appear in cited CV facts."
                 ),
-                tools=[
-                    {
-                        "name": "return_grounded_tailoring",
-                        "description": (
-                            "Return concise tailoring suggestions with exact CV evidence."
-                        ),
-                        "input_schema": TailoringResponse.model_json_schema(),
-                    }
-                ],
-                tool_choice={
-                    "type": "tool",
-                    "name": "return_grounded_tailoring",
-                },
-                messages=[
-                    {
-                        "role": "user",
-                        "content": json.dumps(prompt_data, ensure_ascii=False),
-                    }
-                ],
+                tool_name="return_grounded_tailoring",
+                tool_description=(
+                    "Return concise tailoring suggestions with exact CV evidence."
+                ),
+                input_schema=TailoringResponse.model_json_schema(),
+                user_content=json.dumps(prompt_data, ensure_ascii=False),
             )
-        except APIError as exc:
+        except OpenRouterRequestError as exc:
             raise TailoringError("Tailoring provider request failed") from exc
+        except OpenRouterResponseError as exc:
+            raise TailoringError(
+                "Tailoring provider returned an invalid response"
+            ) from exc
 
-        tool_uses = [
-            block
-            for block in getattr(response, "content", [])
-            if getattr(block, "type", None) == "tool_use"
-            and getattr(block, "name", None) == "return_grounded_tailoring"
-        ]
-        if len(tool_uses) != 1:
+        if len(completion.tool_calls) != 1:
             raise TailoringError("Tailoring provider returned no unique structured result")
+        tool_call = completion.tool_calls[0]
+        if tool_call.name != "return_grounded_tailoring":
+            raise TailoringError("Tailoring provider returned an unexpected tool call")
         try:
-            result = TailoringResponse.model_validate(tool_uses[0].input)
+            result = TailoringResponse.model_validate(tool_call.arguments)
         except ValidationError as exc:
             raise TailoringError("Tailoring provider returned invalid structured data") from exc
 

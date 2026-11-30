@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import os
 import re
 import zipfile
 from io import BytesIO
 
-from anthropic import APIError, Anthropic
 from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
 from pypdf import PdfReader
@@ -13,6 +11,14 @@ from pypdf.errors import PdfReadError
 from pydantic import ValidationError
 
 from app.api.schemas import ParsedCV
+from app.services.llm_client import (
+    OpenRouterConfigurationError,
+    OpenRouterRequestError,
+    OpenRouterResponseError,
+    OpenRouterToolClient,
+    create_openrouter_client,
+    load_openrouter_settings,
+)
 
 MAX_PDF_PAGES = 100
 MAX_DOCX_MEMBERS = 1000
@@ -31,6 +37,17 @@ class CVParsingConfigurationError(RuntimeError):
 
 class CVParsingProviderError(RuntimeError):
     """Raised when the CV parsing provider request fails."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        provider_message: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.provider_message = provider_message
 
 
 def extract_cv_text(content: bytes, media_type: str) -> str:
@@ -83,27 +100,23 @@ def extract_cv_text(content: bytes, media_type: str) -> str:
 
 
 class CVParsingService:
-    """Parse CV text into a constrained structure using Anthropic on demand."""
+    """Parse CV text into a constrained structure using OpenRouter on demand."""
 
-    def __init__(self, client: object | None = None) -> None:
+    def __init__(self, client: OpenRouterToolClient | None = None) -> None:
         self._client = client
 
     def parse(self, text: str) -> ParsedCV:
-        api_key = os.getenv("ANTHROPIC_API_KEY")
-        model = os.getenv("ANTHROPIC_MODEL")
-        if not api_key or not model:
+        try:
+            settings = load_openrouter_settings()
+        except OpenRouterConfigurationError as exc:
             raise CVParsingConfigurationError(
-                "ANTHROPIC_API_KEY and ANTHROPIC_MODEL must be configured"
-            )
-        client = self._client or Anthropic(
-            api_key=api_key,
-            timeout=60.0,
-            max_retries=1,
-        )
+                "OpenRouter API key and model must be configured"
+            ) from exc
+        client = self._client or create_openrouter_client(settings.api_key)
 
         try:
-            response = client.messages.create(
-                model=model,
+            completion = client.create_tool_completion(
+                model=settings.model,
                 max_tokens=4000,
                 system=(
                     "Extract only facts explicitly present in the supplied CV. "
@@ -112,27 +125,27 @@ class CVParsingService:
                     "Do not invent skills, employers, education, or accomplishments. "
                     "Return only the requested structured fields."
                 ),
-                tools=[
-                    {
-                        "name": "extract_cv_profile",
-                        "description": "Return the supported facts found in the CV.",
-                        "input_schema": ParsedCV.model_json_schema(),
-                    }
-                ],
-                tool_choice={"type": "tool", "name": "extract_cv_profile"},
-                messages=[{"role": "user", "content": text}],
+                tool_name="extract_cv_profile",
+                tool_description="Return the supported facts found in the CV.",
+                input_schema=ParsedCV.model_json_schema(),
+                user_content=text,
             )
-        except APIError as exc:
-            raise CVParsingProviderError("CV parsing provider request failed") from exc
-        tool_uses = [
-            block
-            for block in response.content
-            if getattr(block, "type", None) == "tool_use"
-            and getattr(block, "name", None) == "extract_cv_profile"
-        ]
-        if len(tool_uses) != 1:
+        except OpenRouterRequestError as exc:
+            raise CVParsingProviderError(
+                "CV parsing provider request failed",
+                status_code=exc.status_code,
+                provider_message=exc.provider_message,
+            ) from exc
+        except OpenRouterResponseError as exc:
+            raise CVParsingError(
+                "CV parser returned invalid structured data"
+            ) from exc
+        if len(completion.tool_calls) != 1:
             raise CVParsingError("CV parser did not return one structured result")
+        tool_call = completion.tool_calls[0]
+        if tool_call.name != "extract_cv_profile":
+            raise CVParsingError("CV parser did not return the expected tool call")
         try:
-            return ParsedCV.model_validate(tool_uses[0].input)
+            return ParsedCV.model_validate(tool_call.arguments)
         except ValidationError as exc:
             raise CVParsingError("CV parser returned invalid structured data") from exc

@@ -3,6 +3,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from app.core.environment import load_local_environment
+
+load_local_environment()
+
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 

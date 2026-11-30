@@ -105,6 +105,30 @@ preferences, encrypted CV uploads, and explicit-consent CV parsing and tailoring
 The bearer token is held in the browser tab's session storage and is cleared on
 sign-out.
 
+### Ingest public job listings
+
+The source connectors do not run automatically. Configure Adzuna credentials
+or public Greenhouse board tokens in the repository's local `.env`, install the
+ML dependencies for job embeddings, then run a one-time import from PowerShell:
+
+```powershell
+python -m pip install -r backend/requirements-ml.txt
+$env:PYTHONPATH = (Resolve-Path backend).Path
+python backend/scripts/ingest_jobs.py --query "data scientist" --location "London" --pages 2
+```
+
+The command uses every configured source by default. To choose sources
+explicitly, pass `--sources adzuna` or `--sources greenhouse`. Adzuna needs
+`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, and `ADZUNA_COUNTRY` (`gb` for the UK).
+Greenhouse needs `GREENHOUSE_BOARDS` as a JSON object mapping public board
+tokens to company names. Listings are cleaned, deduplicated, skill-tagged,
+embedded, and upserted into PostgreSQL. Re-run the command when you want fresh
+listings; automatic scheduling is not configured.
+
+After ingestion, add skills or target job titles in **Your profile** and refresh
+matches. Matching returns no results until both jobs have been ingested and the
+profile has at least one skill or target title.
+
 Run the analytics dashboard:
 
 ```powershell
@@ -122,11 +146,15 @@ Adzuna requires `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, and a two-letter
 tokens to company names, for example `{"example":"Example Ltd"}`. Connector
 calls must respect source terms and rate limits.
 
-CV parsing and tailoring require `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`.
+CV parsing and tailoring use OpenRouter's OpenAI-compatible Chat Completions API
+and require `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`. Use an OpenRouter model slug,
+such as `anthropic/claude-sonnet-4.5`. Put the key in the local, untracked `.env`;
+never commit or paste it into source code.
 CV parsing and tailoring are opt-in. The tailoring API sends structured CV facts
-and the selected job description to Anthropic only after explicit consent.
+and the selected job description to OpenRouter only after explicit consent.
 Missing parser configuration returns 503; upstream parsing failures return 502
-with guidance to check the configured provider's API access and billing.
+with a sanitized explanation of common request, access, credit, model, or
+rate-limit failures.
 
 Never place third-party job-site passwords in this repository or user database.
 

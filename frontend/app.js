@@ -488,7 +488,11 @@ function renderCVs(cvs) {
     subtitle.textContent = cv.parsed
       ? `${cv.parsed.skills.length} parsed skills · uploaded ${new Date(cv.uploaded_at).toLocaleDateString()}`
       : `Uploaded ${new Date(cv.uploaded_at).toLocaleDateString()} · not parsed`;
-    details.append(title, subtitle);
+    const parseStatus = document.createElement("p");
+    parseStatus.className = "cv-parse-status";
+    parseStatus.setAttribute("role", "status");
+    parseStatus.setAttribute("aria-live", "polite");
+    details.append(title, subtitle, parseStatus);
     const actions = document.createElement("div");
     actions.className = "cv-actions";
     if (!cv.parsed) {
@@ -496,7 +500,7 @@ function renderCVs(cvs) {
       parse.type = "button";
       parse.className = "button button-secondary";
       parse.textContent = "Parse with AI";
-      parse.addEventListener("click", () => parseCV(cv.id, parse));
+      parse.addEventListener("click", () => parseCV(cv.id, parse, parseStatus));
       actions.append(parse);
     }
     const remove = document.createElement("button");
@@ -535,11 +539,12 @@ async function uploadCV(event) {
   }
 }
 
-async function parseCV(id, button) {
+async function parseCV(id, button, status) {
   const allowed = window.confirm(
     "With your consent, Seekr will send the selected CV text to the configured AI provider to extract structured facts. Continue?",
   );
   if (!allowed) return;
+  status.textContent = "";
   button.disabled = true;
   button.textContent = "Parsing…";
   try {
@@ -556,6 +561,7 @@ async function parseCV(id, button) {
     button.disabled = false;
     button.textContent = "Parse with AI";
     showMessage(appMessage, error.message);
+    status.textContent = error.message;
   }
 }
 

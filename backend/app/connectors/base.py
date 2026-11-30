@@ -50,6 +50,9 @@ class JobConnector(Protocol):
     async def fetch_jobs(self, query: JobSearchQuery) -> list[RawJob]:
         """Fetch listings matching query from this source."""
 
+    async def aclose(self) -> None:
+        """Close any source-specific HTTP resources."""
+
 
 def raise_for_source_status(source: str, status_code: int) -> None:
     if status_code == 429:
