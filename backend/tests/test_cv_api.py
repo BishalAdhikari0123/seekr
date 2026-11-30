@@ -41,6 +41,11 @@ from app.services.cv_parser import (
             "Check the request schema and supported parameters",
         ),
         (
+            CVParsingProviderError("provider request failed", status_code=502),
+            502,
+            "upstream provider failed to generate a response",
+        ),
+        (
             CVParsingProviderError("provider request failed"),
             502,
             "OpenRouter request failed",

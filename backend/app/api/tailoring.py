@@ -76,5 +76,5 @@ def tailor_for_job(
     except TailoringError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Tailoring service could not return validated suggestions",
+            detail=str(exc),
         ) from exc

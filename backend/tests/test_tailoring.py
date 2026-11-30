@@ -4,7 +4,11 @@ from types import SimpleNamespace
 import pytest
 
 from app.api.schemas import CVExperience, ParsedCV
-from app.services.llm_client import OpenRouterCompletion, OpenRouterToolCall
+from app.services.llm_client import (
+    OpenRouterCompletion,
+    OpenRouterRequestError,
+    OpenRouterToolCall,
+)
 from app.services.tailoring import TailoringError, TailoringService
 
 _ACCOMPLISHMENT = "Built Python APIs that served 10,000 users"
@@ -114,6 +118,23 @@ def test_tailoring_rejects_unsupported_metrics_and_quotes(monkeypatch) -> None:
     )
     with pytest.raises(TailoringError, match="not sufficiently grounded"):
         unrelated_claim.tailor(
+            _parsed_cv(),
+            job_title="Engineer",
+            company_name="Example Ltd",
+            job_description="Build APIs",
+        )
+
+
+def test_tailoring_explains_upstream_provider_failure(monkeypatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", "test/model")
+
+    class FailingClient:
+        def create_tool_completion(self, **kwargs: object) -> OpenRouterCompletion:
+            raise OpenRouterRequestError(502, "upstream generation failed")
+
+    with pytest.raises(TailoringError, match="upstream provider failed to generate"):
+        TailoringService(client=FailingClient()).tailor(
             _parsed_cv(),
             job_title="Engineer",
             company_name="Example Ltd",

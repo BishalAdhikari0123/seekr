@@ -20,6 +20,7 @@ from app.services.llm_client import (
     OpenRouterToolClient,
     create_openrouter_client,
     load_openrouter_settings,
+    openrouter_failure_detail,
 )
 
 MAX_CV_FACTS = 150
@@ -225,7 +226,9 @@ class TailoringService:
                 user_content=json.dumps(prompt_data, ensure_ascii=False),
             )
         except OpenRouterRequestError as exc:
-            raise TailoringError("Tailoring provider request failed") from exc
+            raise TailoringError(
+                openrouter_failure_detail(exc.status_code, exc.provider_message)
+            ) from exc
         except OpenRouterResponseError as exc:
             raise TailoringError(
                 "Tailoring provider returned an invalid response"

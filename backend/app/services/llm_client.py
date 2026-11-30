@@ -73,6 +73,39 @@ def load_openrouter_settings() -> OpenRouterSettings:
     return OpenRouterSettings(api_key=api_key, model=model)
 
 
+def openrouter_failure_detail(
+    status_code: int | None,
+    provider_message: str | None = None,
+) -> str:
+    """Return a bounded, user-safe explanation for an OpenRouter request failure."""
+    if status_code in (401, 403):
+        return "OpenRouter rejected this request. Check the API key and model access."
+    if status_code == 402:
+        return "OpenRouter reports insufficient credits. Check the account balance."
+    if status_code == 404:
+        return "OpenRouter could not find the configured model. Check OPENROUTER_MODEL."
+    if status_code == 429:
+        return "OpenRouter rate limit reached. Retry later or check provider limits."
+    if status_code == 400:
+        if provider_message:
+            return f"OpenRouter rejected the request: {provider_message}"
+        return (
+            "OpenRouter rejected the request. Check the request schema and "
+            "supported parameters."
+        )
+    if status_code == 502:
+        return (
+            "OpenRouter's upstream provider failed to generate a response. "
+            "Retry later or choose another model/provider."
+        )
+    if status_code is None:
+        return "OpenRouter request failed. Check network connectivity and provider status."
+    return (
+        "OpenRouter request failed. Check model availability, account access, "
+        "and provider status."
+    )
+
+
 class OpenRouterClient:
     """Call OpenRouter's OpenAI-compatible chat completions endpoint."""
 
