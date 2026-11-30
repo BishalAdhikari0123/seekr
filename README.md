@@ -34,6 +34,7 @@ Next.js is intentionally not included yet.
 - `backend/app/evaluation.py` — ranking and descriptive audit-gap metrics
 - `backend/app/analytics/dashboard.py` — internal Streamlit dashboard
 - `backend/notebooks/job_matching_eda.ipynb` — EDA and evaluation notebook
+- `frontend/` — responsive same-origin browser UI served by FastAPI
 
 ## Local prerequisites
 
@@ -68,8 +69,9 @@ python -m pip install -r backend/requirements-analytics.txt
 ```
 
 The optional ML and training environments may have heavier native dependencies.
-The base API can run without installing `requirements-ml.txt` or
-`requirements-training.txt`.
+The base API can run without these extras, but `/matches` requires
+`requirements-ml.txt`; without it, the API reports matching as unavailable.
+Training requires `requirements-training.txt`.
 
 Start PostgreSQL and Redis:
 
@@ -91,8 +93,17 @@ $env:PYTHONPATH="backend"
 uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs` in development mode. Set `APP_ENV=production`
-to disable interactive API documentation.
+Open `http://127.0.0.1:8000` for the responsive web UI or
+`http://127.0.0.1:8000/docs` for the API docs in development mode. UI sign-in
+uses the JSON `POST /auth/login` endpoint with an email and password. Email
+lookup is trimmed and case-insensitive; registration and login return the same
+generic invalid-credentials message. Set `APP_ENV=production` to disable
+interactive API documentation.
+
+The UI includes match exploration, feedback, application tracking, profile
+preferences, encrypted CV uploads, and explicit-consent CV parsing and tailoring.
+The bearer token is held in the browser tab's session storage and is cleared on
+sign-out.
 
 Run the analytics dashboard:
 
@@ -114,6 +125,8 @@ calls must respect source terms and rate limits.
 CV parsing and tailoring require `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`.
 CV parsing and tailoring are opt-in. The tailoring API sends structured CV facts
 and the selected job description to Anthropic only after explicit consent.
+Missing parser configuration returns 503; upstream parsing failures return 502
+with guidance to check the configured provider's API access and billing.
 
 Never place third-party job-site passwords in this repository or user database.
 

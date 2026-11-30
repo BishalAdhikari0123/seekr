@@ -150,6 +150,7 @@ class UserPreferences(TimestampMixin, Base):
     minimum_salary: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     maximum_salary: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     salary_currency: Mapped[str | None] = mapped_column(String(3))
+    salary_period: Mapped[str | None] = mapped_column(String(20))
     seniority: Mapped[str | None] = mapped_column(String(50))
     blacklisted_companies: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"

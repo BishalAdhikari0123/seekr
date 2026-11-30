@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
+    />
+    <meta name="theme-color" content="#f5f4ef" />
+    <title>Seekr — Find work that fits</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main id="auth-screen" class="auth-shell">
+      <section class="auth-story">
+        <a class="brand" href="/" aria-label="Seekr home">
+          <span class="brand-mark">s</span>
+          <span>seekr</span>
+        </a>
+        <div class="story-copy">
+          <p class="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p>
+          <h1>Find work that<br />feels like <em>you.</em></h1>
+          <p class="story-description">
+            A calmer way to find the roles that fit your skills, your goals,
+            and the way you want to work.
+          </p>
+        </div>
+        <div class="story-foot">
+          <span class="orbit orbit-one"></span>
+          <span class="orbit orbit-two"></span>
+          <span class="orbit orbit-three"></span>
+          <span class="story-caption">Thoughtful matches. Your call, always.</span>
+        </div>
+      </section>
+
+      <section class="auth-panel">
+        <div class="auth-card">
+          <p class="eyebrow" id="auth-eyebrow">WELCOME BACK</p>
+          <h2 id="auth-title">Sign in to Seekr</h2>
+          <p class="muted" id="auth-subtitle">
+            Pick up where your next opportunity begins.
+          </p>
+          <div id="auth-message" class="message" role="status" aria-live="polite"></div>
+          <form id="auth-form">
+            <label for="auth-email">Email address</label>
+            <input
+              id="auth-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              placeholder="you@example.com"
+              maxlength="254"
+              required
+            />
+            <label for="auth-password">Password</label>
+            <input
+              id="auth-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="At least 12 characters"
+              minlength="12"
+              maxlength="128"
+              required
+            />
+            <label id="consent-row" class="check-row hidden">
+              <input id="account-consent" type="checkbox" />
+              <span>
+                I agree to the processing of my account data as described in
+                the <a href="/privacy.html">privacy notice</a>.
+              </span>
+            </label>
+            <button id="auth-submit" class="button button-primary" type="submit">
+              Sign in <span aria-hidden="true">→</span>
+            </button>
+          </form>
+          <p class="auth-switch">
+            <span id="auth-switch-copy">New to Seekr?</span>
+            <button id="auth-switch" class="text-button" type="button">Create an account</button>
+          </p>
+          <p class="auth-note">
+            Your CV stays yours. AI processing is always opt-in.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <main id="app-screen" class="app-shell hidden">
+      <aside class="sidebar">
+        <a class="brand" href="/" aria-label="Seekr home">
+          <span class="brand-mark">s</span>
+          <span>seekr</span>
+        </a>
+        <p class="side-label">YOUR SPACE</p>
+        <nav class="nav-list" aria-label="Main navigation">
+          <button class="nav-item active" data-view="matches" type="button">
+            <span class="nav-icon">✳</span> For you
+          </button>
+          <button class="nav-item" data-view="applications" type="button">
+            <span class="nav-icon">▤</span> Applications
+          </button>
+          <button class="nav-item" data-view="profile" type="button">
+            <span class="nav-icon">◉</span> Your profile
+          </button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="privacy-card">
+            <span class="privacy-dot"></span>
+            <div>
+              <strong>Your data, your choice</strong>
+              <p>AI only runs when you ask.</p>
+            </div>
+          </div>
+          <button id="sign-out" class="nav-item sign-out" type="button">
+            <span class="nav-icon">↗</span> Sign out
+          </button>
+        </div>
+      </aside>
+
+      <section class="workspace">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow" id="view-eyebrow">YOUR OPPORTUNITIES</p>
+            <h1 id="view-title">A good fit, closer.</h1>
+          </div>
+          <div class="topbar-actions">
+            <span id="user-email" class="user-email"></span>
+            <span class="avatar" id="user-avatar">S</span>
+          </div>
+        </header>
+        <div id="app-message" class="message app-message" role="status" aria-live="polite"></div>
+
+        <section id="matches-view" class="view">
+          <div class="welcome-banner">
+            <div>
+              <p class="eyebrow">A LITTLE LESS SCROLLING</p>
+              <h2>Make room for the right next step.</h2>
+              <p>Matches are based on the skills and preferences you choose to share.</p>
+            </div>
+            <span class="banner-sparkle" aria-hidden="true">✳</span>
+          </div>
+          <div class="section-heading">
+            <div>
+              <h2>Roles to explore</h2>
+              <p>Ranked by how closely they match your profile.</p>
+            </div>
+            <button id="refresh-matches" class="button button-secondary" type="button">
+              Refresh matches
+            </button>
+          </div>
+          <div id="matches-list" class="card-list"></div>
+        </section>
+
+        <section id="applications-view" class="view hidden">
+          <div class="section-heading">
+            <div>
+              <h2>Your application journey</h2>
+              <p>Keep all your next steps in one place.</p>
+            </div>
+            <button id="refresh-applications" class="button button-secondary" type="button">
+              Refresh
+            </button>
+          </div>
+          <div id="applications-list" class="application-list"></div>
+        </section>
+
+        <section id="profile-view" class="view hidden">
+          <div class="section-heading">
+            <div>
+              <h2>Build your signal</h2>
+              <p>Tell Seekr what matters. You can update this any time.</p>
+            </div>
+          </div>
+          <form id="profile-form" class="profile-form">
+            <div class="form-grid">
+              <div class="field field-wide">
+                <label for="profile-skills">Skills</label>
+                <input id="profile-skills" name="skills" placeholder="Python, SQL, analytics" />
+                <small>Separate skills with commas.</small>
+              </div>
+              <div class="field field-wide">
+                <label for="profile-titles">Roles you’re interested in</label>
+                <input id="profile-titles" name="target_titles" placeholder="Data analyst, product analyst" />
+                <small>Separate job titles with commas.</small>
+              </div>
+              <div class="field">
+                <label for="profile-locations">Preferred locations</label>
+                <input id="profile-locations" name="preferred_locations" placeholder="London, United Kingdom" />
+                <small>Separate locations with commas.</small>
+              </div>
+              <div class="field">
+                <label for="profile-seniority">Seniority</label>
+                <select id="profile-seniority" name="seniority">
+                  <option value="">Not specified</option>
+                  <option value="intern">Intern</option>
+                  <option value="junior">Junior</option>
+                  <option value="mid">Mid-level</option>
+                  <option value="senior">Senior</option>
+                  <option value="lead">Lead</option>
+                  <option value="staff">Staff</option>
+                  <option value="principal">Principal</option>
+                  <option value="manager">Manager</option>
+                  <option value="director">Director</option>
+                  <option value="executive">Executive</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="profile-work-modes">Work modes</label>
+                <select id="profile-work-modes" name="work_modes" multiple size="3">
+                  <option value="remote">Remote</option>
+                  <option value="hybrid">Hybrid</option>
+                  <option value="on_site">On-site</option>
+                </select>
+                <small>Use Ctrl/⌘ to select more than one.</small>
+              </div>
+              <div class="field field-salary">
+                <label for="profile-min-salary">Minimum salary</label>
+                <div class="salary-row">
+                  <input id="profile-min-salary" type="number" min="0" step="1000" placeholder="60000" />
+                  <select id="profile-currency" aria-label="Salary currency">
+                    <option value="">Currency</option>
+                    <option value="GBP">GBP</option>
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                    <option value="CAD">CAD</option>
+                    <option value="AUD">AUD</option>
+                  </select>
+                  <select id="profile-period" aria-label="Salary period">
+                    <option value="">Period</option>
+                    <option value="year">Year</option>
+                    <option value="month">Month</option>
+                    <option value="week">Week</option>
+                    <option value="day">Day</option>
+                    <option value="hour">Hour</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="profile-max-salary">Maximum salary</label>
+                <input id="profile-max-salary" type="number" min="0" step="1000" placeholder="90000" />
+              </div>
+              <div class="field field-wide">
+                <label for="profile-blacklist">Companies to exclude</label>
+                <input id="profile-blacklist" placeholder="Separate company names with commas" />
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="button button-primary" type="submit">Save preferences <span aria-hidden="true">→</span></button>
+              <span id="profile-save-status" class="muted"></span>
+            </div>
+          </form>
+          <section class="cv-section">
+            <div class="section-heading">
+              <div>
+                <h2>Your CV</h2>
+                <p>Uploads are encrypted. Parsing is optional and requires separate consent.</p>
+              </div>
+            </div>
+            <form id="cv-form" class="upload-row">
+              <input id="cv-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required />
+              <button class="button button-secondary" type="submit">Upload CV</button>
+            </form>
+            <div id="cv-list" class="cv-list"></div>
+          </section>
+        </section>
+
+        <footer class="workspace-footer">
+          <span>Seekr helps you explore. Every application decision is yours.</span>
+          <a href="/privacy.html">Privacy &amp; data</a>
+        </footer>
+      </section>
+    </main>
+    <dialog id="tailoring-dialog" class="tailoring-dialog">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">YOUR MATERIALS, YOUR REVIEW</p>
+          <h2 id="tailoring-title">Tailoring suggestions</h2>
+        </div>
+        <button id="tailoring-close" class="dialog-close" type="button" aria-label="Close suggestions">×</button>
+      </div>
+      <p class="muted">
+        Suggestions are grounded in parsed CV facts. Review every claim before using it.
+        Nothing is sent to an employer.
+      </p>
+      <div id="tailoring-results"></div>
+    </dialog>
+  </body>
+</html>

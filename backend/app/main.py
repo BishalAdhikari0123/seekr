@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 
@@ -19,3 +21,11 @@ app.include_router(api_router)
 @app.get("/health", tags=["health"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+_frontend_directory = Path(__file__).resolve().parents[2] / "frontend"
+app.mount(
+    "/",
+    StaticFiles(directory=_frontend_directory, html=True),
+    name="frontend",
+)

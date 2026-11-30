@@ -28,7 +28,9 @@ from app.core.storage import EncryptedCVStorage
 from app.db.session import get_db
 from app.models.entities import CVDocument, User, UserPreferences
 from app.services.cv_parser import (
+    CVParsingConfigurationError,
     CVParsingError,
+    CVParsingProviderError,
     CVParsingService,
     extract_cv_text,
 )
@@ -209,6 +211,19 @@ def parse_cv(
 
     try:
         parsed = _parser.parse(text)
+    except CVParsingConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="CV parsing service is not configured",
+        ) from exc
+    except CVParsingProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                "CV parsing is unavailable. Check the configured AI provider's "
+                "API access and billing."
+            ),
+        ) from exc
     except CVParsingError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

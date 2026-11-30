@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -20,7 +20,7 @@ from app.matching import (
 )
 from app.models.entities import CVDocument, Skill, User, UserPreferences, job_skills
 from app.retrieval import retrieve_similar_jobs
-from app.services.embeddings import EmbeddingService
+from app.services.embeddings import EmbeddingDependencyError, EmbeddingService
 
 router = APIRouter(prefix="/matches", tags=["matches"])
 
@@ -126,8 +126,17 @@ def get_matches(
         f"Seniority: {seniority}" if seniority else "",
     ]
     query_text = "\n".join(part for part in query_parts if part)
-    embedding_service = _embedding_service()
-    query_embedding = embedding_service.embed_text(query_text)
+    try:
+        embedding_service = _embedding_service()
+        query_embedding = embedding_service.embed_text(query_text)
+    except EmbeddingDependencyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Matching needs the optional ML dependencies. Install "
+                "backend/requirements-ml.txt and restart the API."
+            ),
+        ) from exc
     candidates = retrieve_similar_jobs(
         session,
         query_embedding,

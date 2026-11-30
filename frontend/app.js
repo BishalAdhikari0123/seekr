@@ -1,0 +1,644 @@
+"use strict";
+
+const CONSENT_VERSION = "seekr-privacy-v1";
+const TOKEN_KEY = "seekr.access_token";
+const state = {
+  token: sessionStorage.getItem(TOKEN_KEY),
+  email: "",
+  matches: [],
+  applications: [],
+  cvs: [],
+  view: "matches",
+};
+
+const $ = (selector) => document.querySelector(selector);
+const authScreen = $("#auth-screen");
+const appScreen = $("#app-screen");
+const authForm = $("#auth-form");
+const authMessage = $("#auth-message");
+const appMessage = $("#app-message");
+let isRegistering = false;
+
+function showMessage(target, text, success = false) {
+  target.textContent = text || "";
+  target.classList.toggle("success", Boolean(success && text));
+}
+
+function apiError(payload, fallback) {
+  const detail = payload && payload.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail.map((item) => item.msg || "Invalid input").join(" ");
+  }
+  return fallback;
+}
+
+async function api(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
+  if (options.body && !(options.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401 && state.token) {
+    signOut();
+    throw new Error("Your session expired. Please sign in again.");
+  }
+  if (!response.ok) {
+    let payload = {};
+    try {
+      payload = await response.json();
+    } catch {
+      // The response may be empty for an error status.
+    }
+    throw new Error(apiError(payload, `Request failed (${response.status})`));
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+function setAuthMode(registering) {
+  isRegistering = registering;
+  $("#auth-eyebrow").textContent = registering ? "A FRESH START" : "WELCOME BACK";
+  $("#auth-title").textContent = registering ? "Create your account" : "Sign in to Seekr";
+  $("#auth-subtitle").textContent = registering
+    ? "Set up your space for a more intentional job search."
+    : "Pick up where your next opportunity begins.";
+  $("#auth-password").autocomplete = registering ? "new-password" : "current-password";
+  $("#auth-submit").textContent = registering ? "Create account →" : "Sign in →";
+  $("#auth-switch-copy").textContent = registering ? "Already have an account?" : "New to Seekr?";
+  $("#auth-switch").textContent = registering ? "Sign in" : "Create an account";
+  $("#consent-row").classList.toggle("hidden", !registering);
+  $("#account-consent").required = registering;
+  $("#auth-password").minLength = registering ? 12 : 1;
+  showMessage(authMessage, "");
+}
+
+function setView(view) {
+  state.view = view;
+  document.querySelectorAll(".view").forEach((section) => {
+    section.classList.toggle("hidden", section.id !== `${view}-view`);
+  });
+  document.querySelectorAll(".nav-item[data-view]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.view === view);
+  });
+  const titles = {
+    matches: ["YOUR OPPORTUNITIES", "A good fit, closer."],
+    applications: ["YOUR PROGRESS", "Every step counts."],
+    profile: ["YOUR PREFERENCES", "Make it yours."],
+  };
+  $("#view-eyebrow").textContent = titles[view][0];
+  $("#view-title").textContent = titles[view][1];
+  showMessage(appMessage, "");
+
+  if (view === "matches") loadMatches();
+  if (view === "applications") loadApplications();
+  if (view === "profile") {
+    loadProfile();
+    loadCVs();
+  }
+}
+
+function showApp(email) {
+  state.email = email;
+  authScreen.classList.add("hidden");
+  appScreen.classList.remove("hidden");
+  $("#user-email").textContent = email;
+  $("#user-avatar").textContent = (email.trim()[0] || "S").toUpperCase();
+  setView("matches");
+}
+
+function signOut() {
+  state.token = null;
+  state.email = "";
+  sessionStorage.removeItem(TOKEN_KEY);
+  appScreen.classList.add("hidden");
+  authScreen.classList.remove("hidden");
+  showMessage(appMessage, "");
+}
+
+function listInput(value) {
+  return value.split(",").map((part) => part.trim()).filter(Boolean);
+}
+
+function displayEmpty(container, title, description) {
+  container.replaceChildren();
+  const message = document.createElement("div");
+  message.className = "empty-state";
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  const detail = document.createElement("span");
+  detail.textContent = description;
+  message.append(heading, detail);
+  container.append(message);
+}
+
+function addTagRow(parent, values, missing = false) {
+  if (!values || values.length === 0) return;
+  const row = document.createElement("div");
+  row.className = "tag-row";
+  values.slice(0, 8).forEach((value) => {
+    const tag = document.createElement("span");
+    tag.className = missing ? "tag missing" : "tag";
+    tag.textContent = value;
+    row.append(tag);
+  });
+  parent.append(row);
+}
+
+function renderMatches(matches) {
+  const container = $("#matches-list");
+  container.replaceChildren();
+  if (matches.length === 0) {
+    displayEmpty(
+      container,
+      "Your next match starts with your profile.",
+      "Add a few skills or target roles in Your profile, then check back for matches.",
+    );
+    return;
+  }
+
+  matches.forEach((match) => {
+    const card = document.createElement("article");
+    card.className = "match-card";
+    const head = document.createElement("div");
+    head.className = "match-head";
+    const identity = document.createElement("div");
+    const title = document.createElement("a");
+    title.className = "match-title";
+    title.href = match.canonical_url;
+    title.target = "_blank";
+    title.rel = "noopener noreferrer";
+    title.textContent = match.title;
+    const company = document.createElement("p");
+    company.className = "match-company";
+    company.textContent = match.company_name;
+    identity.append(title, company);
+    const score = document.createElement("span");
+    score.className = "score-pill";
+    score.textContent = `${Math.round(match.score * 100)}% fit`;
+    head.append(identity, score);
+
+    const reasons = document.createElement("ul");
+    reasons.className = "match-reasons";
+    (match.why_matches || []).slice(0, 3).forEach((reason) => {
+      const item = document.createElement("li");
+      item.textContent = reason;
+      reasons.append(item);
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "match-actions";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "button button-primary";
+    save.textContent = "Save role";
+    save.addEventListener("click", () => saveMatch(match, save));
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "button button-secondary";
+    dismiss.textContent = "Not for me";
+    dismiss.addEventListener("click", () => dismissMatch(match, card));
+    const tailor = document.createElement("button");
+    tailor.type = "button";
+    tailor.className = "button button-secondary";
+    tailor.textContent = "Tailor materials";
+    tailor.addEventListener("click", () => tailorForMatch(match, tailor));
+    const open = document.createElement("a");
+    open.className = "button button-secondary";
+    open.href = match.canonical_url;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    open.textContent = "View listing ↗";
+    actions.append(save, dismiss, tailor, open);
+
+    card.append(head);
+    addTagRow(card, match.matched_skills);
+    addTagRow(card, match.missing_skills, true);
+    if (reasons.childElementCount) card.append(reasons);
+    card.append(actions);
+    container.append(card);
+  });
+}
+
+async function loadMatches() {
+  if (!state.token) return;
+  const container = $("#matches-list");
+  container.setAttribute("aria-busy", "true");
+  try {
+    const matches = await api("/matches?limit=20");
+    state.matches = matches;
+    renderMatches(matches);
+    showMessage(appMessage, "");
+  } catch (error) {
+    if (error.message.includes("Add skills or target job titles")) {
+      displayEmpty(
+        container,
+        "Let’s set your direction first.",
+        "Add skills or target job titles in Your profile to generate job matches.",
+      );
+    } else {
+      showMessage(appMessage, error.message);
+    }
+  } finally {
+    container.removeAttribute("aria-busy");
+  }
+}
+
+async function saveMatch(match, button) {
+  button.disabled = true;
+  try {
+    await api("/applications", {
+      method: "POST",
+      body: JSON.stringify({ job_id: match.job_id, status: "saved" }),
+    });
+    await api("/feedback", {
+      method: "POST",
+      body: JSON.stringify({ job_id: match.job_id, action: "saved" }),
+    });
+    button.textContent = "Saved ✓";
+    showMessage(appMessage, "Role saved to your applications.", true);
+  } catch (error) {
+    showMessage(appMessage, error.message);
+    button.disabled = false;
+  }
+}
+
+async function dismissMatch(match, card) {
+  try {
+    await api("/feedback", {
+      method: "POST",
+      body: JSON.stringify({ job_id: match.job_id, action: "dismissed" }),
+    });
+    card.remove();
+    state.matches = state.matches.filter((item) => item.job_id !== match.job_id);
+    if (state.matches.length === 0) {
+      displayEmpty($("#matches-list"), "That’s all for now.", "Check back after new roles are added.");
+    }
+    showMessage(appMessage, "Thanks. We’ll use that feedback to improve your matches.", true);
+  } catch (error) {
+    showMessage(appMessage, error.message);
+  }
+}
+
+function renderTailoring(result) {
+  const container = $("#tailoring-results");
+  container.replaceChildren();
+  const sections = [
+    ["CV bullet suggestions", result.cv_bullet_suggestions || []],
+    ["Cover letter paragraphs", result.cover_letter_paragraphs || []],
+  ];
+  sections.forEach(([heading, statements]) => {
+    const title = document.createElement("h3");
+    title.textContent = heading;
+    container.append(title);
+    const list = document.createElement("ol");
+    statements.forEach((statement) => {
+      const item = document.createElement("li");
+      item.textContent = statement.text;
+      (statement.evidence || []).forEach((evidence) => {
+        const quote = document.createElement("blockquote");
+        quote.textContent = `CV evidence: “${evidence.quote}”`;
+        item.append(quote);
+      });
+      list.append(item);
+    });
+    container.append(list);
+  });
+  $("#tailoring-dialog").showModal();
+}
+
+async function tailorForMatch(match, button) {
+  let cvs;
+  try {
+    cvs = await api("/cv");
+  } catch (error) {
+    showMessage(appMessage, error.message);
+    return;
+  }
+  const parsedCV = cvs.find((cv) => cv.parsed);
+  if (!parsedCV) {
+    showMessage(appMessage, "Upload and parse a CV in Your profile before tailoring.");
+    setView("profile");
+    return;
+  }
+  const consent = window.confirm(
+    "With your consent, Seekr will send structured facts from your parsed CV and this job description to the configured AI provider. The uploaded CV file is not sent again. Continue?",
+  );
+  if (!consent) return;
+  button.disabled = true;
+  button.textContent = "Working…";
+  try {
+    const result = await api("/tailoring", {
+      method: "POST",
+      body: JSON.stringify({
+        cv_document_id: parsedCV.id,
+        job_id: match.job_id,
+        ai_processing_consent: true,
+        consent_version: CONSENT_VERSION,
+      }),
+    });
+    renderTailoring(result);
+  } catch (error) {
+    showMessage(appMessage, error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Tailor materials";
+  }
+}
+
+function renderApplications(applications) {
+  const container = $("#applications-list");
+  container.replaceChildren();
+  if (applications.length === 0) {
+    displayEmpty(
+      container,
+      "Your story is just getting started.",
+      "Save a role from For you to keep track of your next step.",
+    );
+    return;
+  }
+  applications.forEach((application) => {
+    const card = document.createElement("article");
+    card.className = "application-card";
+    const info = document.createElement("div");
+    const title = document.createElement("h3");
+    title.textContent = application.title;
+    const company = document.createElement("p");
+    company.textContent = application.company_name;
+    const date = document.createElement("span");
+    date.className = "application-meta";
+    date.textContent = `Updated ${new Date(application.updated_at).toLocaleDateString()}`;
+    info.append(title, company, date);
+    const status = document.createElement("select");
+    status.setAttribute("aria-label", `Application status for ${application.title}`);
+    ["saved", "applied", "interview", "offer", "rejected"].forEach((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value[0].toUpperCase() + value.slice(1);
+      option.selected = value === application.status;
+      status.append(option);
+    });
+    status.addEventListener("change", async () => {
+      try {
+        await api(`/applications/${application.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: status.value }),
+        });
+        showMessage(appMessage, "Application status updated.", true);
+      } catch (error) {
+        showMessage(appMessage, error.message);
+        status.value = application.status;
+      }
+    });
+    card.append(info, status);
+    container.append(card);
+  });
+}
+
+async function loadApplications() {
+  try {
+    state.applications = await api("/applications?limit=100");
+    renderApplications(state.applications);
+  } catch (error) {
+    showMessage(appMessage, error.message);
+  }
+}
+
+function selectedValues(select) {
+  return Array.from(select.selectedOptions, (option) => option.value);
+}
+
+function fillProfile(profile) {
+  $("#profile-skills").value = (profile.skills || []).join(", ");
+  $("#profile-titles").value = (profile.target_titles || []).join(", ");
+  $("#profile-locations").value = (profile.preferred_locations || []).join(", ");
+  $("#profile-seniority").value = profile.seniority || "";
+  const modes = new Set(profile.work_modes || []);
+  Array.from($("#profile-work-modes").options).forEach((option) => {
+    option.selected = modes.has(option.value);
+  });
+  $("#profile-min-salary").value = profile.minimum_salary ?? "";
+  $("#profile-max-salary").value = profile.maximum_salary ?? "";
+  $("#profile-currency").value = profile.salary_currency || "";
+  $("#profile-period").value = profile.salary_period || "";
+  $("#profile-blacklist").value = (profile.blacklisted_companies || []).join(", ");
+}
+
+async function loadProfile() {
+  try {
+    fillProfile(await api("/profile"));
+  } catch (error) {
+    showMessage(appMessage, error.message);
+  }
+}
+
+async function saveProfile(event) {
+  event.preventDefault();
+  const minimum = $("#profile-min-salary").value;
+  const maximum = $("#profile-max-salary").value;
+  const currency = $("#profile-currency").value;
+  const period = $("#profile-period").value;
+  const payload = {
+    skills: listInput($("#profile-skills").value),
+    target_titles: listInput($("#profile-titles").value),
+    preferred_locations: listInput($("#profile-locations").value),
+    seniority: $("#profile-seniority").value || null,
+    work_modes: selectedValues($("#profile-work-modes")),
+    minimum_salary: minimum ? Number(minimum) : null,
+    maximum_salary: maximum ? Number(maximum) : null,
+    salary_currency: currency || null,
+    salary_period: period || null,
+    blacklisted_companies: listInput($("#profile-blacklist").value),
+  };
+  const status = $("#profile-save-status");
+  status.textContent = "Saving…";
+  try {
+    fillProfile(await api("/profile", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }));
+    status.textContent = "Preferences saved.";
+    showMessage(appMessage, "Your preferences are up to date.", true);
+  } catch (error) {
+    status.textContent = "";
+    showMessage(appMessage, error.message);
+  }
+}
+
+function renderCVs(cvs) {
+  const container = $("#cv-list");
+  container.replaceChildren();
+  if (!cvs.length) {
+    const note = document.createElement("p");
+    note.className = "muted";
+    note.textContent = "No CV uploaded yet.";
+    container.append(note);
+    return;
+  }
+  cvs.forEach((cv, index) => {
+    const item = document.createElement("div");
+    item.className = "cv-item";
+    const details = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = `CV ${index + 1} · ${cv.media_type === "application/pdf" ? "PDF" : "DOCX"}`;
+    const subtitle = document.createElement("p");
+    subtitle.className = "muted";
+    subtitle.textContent = cv.parsed
+      ? `${cv.parsed.skills.length} parsed skills · uploaded ${new Date(cv.uploaded_at).toLocaleDateString()}`
+      : `Uploaded ${new Date(cv.uploaded_at).toLocaleDateString()} · not parsed`;
+    details.append(title, subtitle);
+    const actions = document.createElement("div");
+    actions.className = "cv-actions";
+    if (!cv.parsed) {
+      const parse = document.createElement("button");
+      parse.type = "button";
+      parse.className = "button button-secondary";
+      parse.textContent = "Parse with AI";
+      parse.addEventListener("click", () => parseCV(cv.id, parse));
+      actions.append(parse);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "button button-secondary";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", () => deleteCV(cv.id));
+    actions.append(remove);
+    item.append(details, actions);
+    container.append(item);
+  });
+}
+
+async function loadCVs() {
+  try {
+    state.cvs = await api("/cv");
+    renderCVs(state.cvs);
+  } catch (error) {
+    showMessage(appMessage, error.message);
+  }
+}
+
+async function uploadCV(event) {
+  event.preventDefault();
+  const file = $("#cv-file").files[0];
+  if (!file) return;
+  const data = new FormData();
+  data.append("file", file);
+  try {
+    await api("/cv", { method: "POST", body: data });
+    $("#cv-form").reset();
+    await loadCVs();
+    showMessage(appMessage, "CV uploaded and encrypted successfully.", true);
+  } catch (error) {
+    showMessage(appMessage, error.message);
+  }
+}
+
+async function parseCV(id, button) {
+  const allowed = window.confirm(
+    "With your consent, Seekr will send the selected CV text to the configured AI provider to extract structured facts. Continue?",
+  );
+  if (!allowed) return;
+  button.disabled = true;
+  button.textContent = "Parsing…";
+  try {
+    await api(`/cv/${id}/parse`, {
+      method: "POST",
+      body: JSON.stringify({
+        ai_processing_consent: true,
+        consent_version: CONSENT_VERSION,
+      }),
+    });
+    await loadCVs();
+    showMessage(appMessage, "CV parsed. Review the extracted information in your profile.", true);
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "Parse with AI";
+    showMessage(appMessage, error.message);
+  }
+}
+
+async function deleteCV(id) {
+  if (!window.confirm("Delete this CV and its parsed data? This cannot be undone.")) return;
+  try {
+    await api(`/cv/${id}`, { method: "DELETE" });
+    await loadCVs();
+    showMessage(appMessage, "CV deleted.", true);
+  } catch (error) {
+    showMessage(appMessage, error.message);
+  }
+}
+
+authForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("#auth-submit");
+  const email = $("#auth-email").value.trim().toLowerCase();
+  const password = $("#auth-password").value;
+  if (isRegistering && !$("#account-consent").checked) {
+    showMessage(authMessage, "Please agree to the privacy notice to create your account.");
+    return;
+  }
+  submit.disabled = true;
+  showMessage(authMessage, "");
+  try {
+    const response = await api(
+      isRegistering ? "/auth/register" : "/auth/login",
+      {
+        method: "POST",
+        body: JSON.stringify(
+          isRegistering
+            ? {
+                email,
+                password,
+                consent: true,
+                consent_version: CONSENT_VERSION,
+              }
+            : { email, password },
+        ),
+      },
+    );
+    state.token = response.access_token;
+    sessionStorage.setItem(TOKEN_KEY, state.token);
+    showApp(email);
+  } catch (error) {
+    showMessage(
+      authMessage,
+      error.message === "Incorrect email or password"
+        ? "That email and password combination doesn’t match. Check your details and try again."
+        : error.message,
+    );
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+$("#auth-switch").addEventListener("click", () => setAuthMode(!isRegistering));
+$("#auth-email").addEventListener("blur", (event) => {
+  event.currentTarget.value = event.currentTarget.value.trim().toLowerCase();
+});
+$("#sign-out").addEventListener("click", signOut);
+document.querySelectorAll(".nav-item[data-view]").forEach((button) => {
+  button.addEventListener("click", () => setView(button.dataset.view));
+});
+$("#refresh-matches").addEventListener("click", loadMatches);
+$("#refresh-applications").addEventListener("click", loadApplications);
+$("#profile-form").addEventListener("submit", saveProfile);
+$("#cv-form").addEventListener("submit", uploadCV);
+$("#tailoring-close").addEventListener("click", () => $("#tailoring-dialog").close());
+async function restoreSession() {
+  if (!state.token) return;
+  try {
+    const user = await api("/auth/me");
+    showApp(user.email);
+  } catch (error) {
+    sessionStorage.removeItem(TOKEN_KEY);
+    state.token = null;
+    if (error.message === "Your session expired. Please sign in again.") {
+      showMessage(authMessage, error.message);
+    }
+  }
+}
+
+setAuthMode(false);
+restoreSession();

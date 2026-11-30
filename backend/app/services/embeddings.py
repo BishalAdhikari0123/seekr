@@ -33,6 +33,10 @@ class _EmbeddableJob(Protocol):
     description: str
 
 
+class EmbeddingDependencyError(RuntimeError):
+    """Raised when the optional embedding runtime is not installed."""
+
+
 class EmbeddingService:
     """Create and cache normalized sentence-transformer embeddings."""
 
@@ -118,7 +122,7 @@ class EmbeddingService:
             try:
                 from sentence_transformers import SentenceTransformer
             except ImportError as exc:
-                raise RuntimeError(
+                raise EmbeddingDependencyError(
                     "Install backend/requirements-ml.txt to enable embeddings"
                 ) from exc
             self._encoder = SentenceTransformer(

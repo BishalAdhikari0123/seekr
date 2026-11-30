@@ -2,12 +2,20 @@ from io import BytesIO
 from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
+from anthropic import APIError
 from cryptography.fernet import Fernet
 from docx import Document
+from httpx import Request
 
 from app.core import security
 from app.core.storage import EncryptedCVStorage
-from app.services.cv_parser import CVParsingService, extract_cv_text
+from app.services.cv_parser import (
+    CVParsingConfigurationError,
+    CVParsingProviderError,
+    CVParsingService,
+    extract_cv_text,
+)
 
 
 def test_security_encrypts_pii_and_uses_stable_email_lookup(
@@ -84,3 +92,29 @@ def test_docx_text_extraction_and_explicit_anthropic_parse_consent(
         "name": "extract_cv_profile",
     }
     assert "Do not infer a person's age" in messages.kwargs["system"]
+
+
+def test_cv_parser_requires_provider_configuration(monkeypatch) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+
+    with pytest.raises(CVParsingConfigurationError):
+        CVParsingService(client=SimpleNamespace()).parse("CV text")
+
+
+def test_cv_parser_wraps_provider_api_errors(monkeypatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "test-model")
+
+    class FailedMessages:
+        def create(self, **kwargs):
+            raise APIError(
+                "provider unavailable",
+                request=Request("POST", "https://api.anthropic.com/v1/messages"),
+                body=None,
+            )
+
+    with pytest.raises(CVParsingProviderError):
+        CVParsingService(
+            client=SimpleNamespace(messages=FailedMessages())
+        ).parse("CV text")

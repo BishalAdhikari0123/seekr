@@ -6,7 +6,14 @@ import re
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from app.models.entities import ApplicationStatus, FeedbackAction
 
@@ -36,10 +43,20 @@ class RegisterRequest(APIModel):
     consent: Literal[True]
     consent_version: str = Field(min_length=1, max_length=50)
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def strip_email_whitespace(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
 
 class TokenRequest(APIModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def strip_email_whitespace(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class TokenResponse(BaseModel):
