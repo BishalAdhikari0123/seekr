@@ -63,16 +63,12 @@ Create a virtual environment and install dependencies:
 python -m venv .venv
 .\\.venv\\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r backend/requirements-dev.txt
-python -m pip install -r backend/requirements-ml.txt
-python -m pip install -r backend/requirements-training.txt
-python -m pip install -r backend/requirements-analytics.txt
+python -m pip install -r backend/requirements.txt
 ```
 
-The optional ML and training environments may have heavier native dependencies.
-The base API can run without these extras, but `/matches` requires
-`requirements-ml.txt`; without it, the API reports matching as unavailable.
-Training requires `requirements-training.txt`.
+The unified requirements file includes the API, ML, training, analytics, and
+test dependencies. It is larger than a base-API-only install; `/matches` has
+the sentence-transformer dependencies available without a separate install.
 
 Start PostgreSQL and Redis:
 
@@ -109,11 +105,11 @@ sign-out.
 ### Ingest public job listings
 
 For a one-time import, configure Adzuna credentials or public Greenhouse board
-tokens in the repository's local `.env`, install the ML dependencies for job
-embeddings, then run this command from PowerShell:
+tokens in the repository's local `.env`, install the unified dependencies for
+job embeddings, then run this command from PowerShell:
 
 ```powershell
-python -m pip install -r backend/requirements-ml.txt
+python -m pip install -r backend/requirements.txt
 $env:PYTHONPATH = (Resolve-Path backend).Path
 python backend/scripts/ingest_jobs.py --query "data scientist" --location "London" --pages 2
 ```
@@ -158,7 +154,7 @@ $env:PYTHONPATH = (Resolve-Path backend).Path
 python -m celery -A app.celery_app:celery_app beat --loglevel=INFO
 ```
 
-Install the base and ML dependencies before running the worker. The scheduler
+Install the unified dependencies before running the worker. The scheduler
 only fetches public listings from the configured sources; it does not apply to
 jobs or send user data to job boards.
 
