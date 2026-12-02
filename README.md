@@ -204,6 +204,27 @@ $env:PYTHONPATH="backend"
 python -m pytest backend/tests -q
 ```
 
+### Live PostgreSQL and Redis smoke tests
+
+The opt-in smoke tests perform read-only checks against a local PostgreSQL
+database and Redis instance. Start the Compose services, confirm they are
+healthy, then run the checks:
+
+```powershell
+docker compose up -d db redis
+docker compose ps
+$env:PYTHONPATH = (Resolve-Path backend).Path
+$env:SEEKR_RUN_LIVE_SMOKE = "1"
+python -m pytest backend/tests/integration/test_live_services.py -q
+```
+
+PostgreSQL connection details come from `SEEKR_LIVE_DATABASE_URL` or the local
+`.env` `DATABASE_URL`; Redis uses `SEEKR_LIVE_REDIS_URL`, then
+`CELERY_BROKER_URL`, then `redis://localhost:6379/0`. These tests verify
+connectivity, the `vector` extension, required tables, current Alembic
+revision, and Redis `PING`; they do not modify database rows or schema. They are
+skipped in the normal test suite.
+
 Generate the migration as static SQL:
 
 ```powershell
