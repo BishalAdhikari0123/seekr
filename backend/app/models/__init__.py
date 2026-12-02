@@ -2,6 +2,7 @@ from app.models.base import Base
 from app.models.entities import (
     Application,
     ApplicationStatus,
+    ApplicationStatusEvent,
     CVDocument,
     FeedbackAction,
     FeedbackEvent,
@@ -16,6 +17,7 @@ from app.models.entities import (
 __all__ = [
     "Application",
     "ApplicationStatus",
+    "ApplicationStatusEvent",
     "Base",
     "CVDocument",
     "FeedbackAction",

@@ -36,6 +36,7 @@ def export_account_data(
             selectinload(User.skills),
             selectinload(User.cv_documents),
             selectinload(User.applications).selectinload(Application.job),
+            selectinload(User.applications).selectinload(Application.status_events),
             selectinload(User.feedback_events),
         )
         .where(User.id == user.id)
@@ -82,6 +83,17 @@ def export_account_data(
                 else None
             ),
             "applied_at": _isoformat(application.applied_at),
+            "follow_up_at": _isoformat(application.follow_up_at),
+            "status_history": [
+                {
+                    "from_status": (
+                        event.from_status.value if event.from_status is not None else None
+                    ),
+                    "to_status": event.to_status.value,
+                    "created_at": _isoformat(event.created_at),
+                }
+                for event in application.status_events
+            ],
             "created_at": _isoformat(application.created_at),
             "updated_at": _isoformat(application.updated_at),
         }
