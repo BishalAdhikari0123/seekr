@@ -18,7 +18,7 @@ Next.js is intentionally not included yet.
 | Processing | Cleaning, deduplication, alias skill extraction |
 | Matching | Cached embeddings, pgvector retrieval, heuristic scorer |
 | Ranking | Grouped LightGBM LambdaRank training script |
-| API | Auth, profiles, CV parsing, matches, applications, feedback, privacy |
+| API | Auth, profiles, searchable job listings, explainable matches, CV parsing, application history and reminders, feedback, privacy |
 | Tailoring | Anthropic structured output with evidence validation |
 | Analytics | Jupyter EDA/evaluation notebook and Streamlit dashboard |
 
@@ -35,7 +35,7 @@ Next.js is intentionally not included yet.
 - `backend/app/evaluation.py` — ranking and descriptive audit-gap metrics
 - `backend/app/analytics/dashboard.py` — internal Streamlit dashboard
 - `backend/notebooks/job_matching_eda.ipynb` — EDA and evaluation notebook
-- `frontend/` — responsive same-origin browser UI served by FastAPI
+- `frontend/` — responsive same-origin browser UI served by FastAPI, with job search, match explanations, application reminders, and CV profile review
 
 ## Local prerequisites
 

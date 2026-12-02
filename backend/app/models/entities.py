@@ -279,9 +279,49 @@ class Application(TimestampMixin, Base):
     )
     notes_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
     applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="applications")
     job: Mapped[Job] = relationship(back_populates="applications")
+    status_events: Mapped[list[ApplicationStatusEvent]] = relationship(
+        back_populates="application",
+        cascade="all, delete-orphan",
+        order_by="ApplicationStatusEvent.created_at",
+    )
+
+
+class ApplicationStatusEvent(Base):
+    __tablename__ = "application_status_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("applications.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    from_status: Mapped[ApplicationStatus | None] = mapped_column(
+        Enum(
+            ApplicationStatus,
+            name="application_status",
+            values_callable=enum_values,
+        )
+    )
+    to_status: Mapped[ApplicationStatus] = mapped_column(
+        Enum(
+            ApplicationStatus,
+            name="application_status",
+            values_callable=enum_values,
+        ),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    application: Mapped[Application] = relationship(back_populates="status_events")
 
 
 class FeedbackEvent(Base):

@@ -1,0 +1,94 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+
+from app.api.jobs import search_jobs
+
+
+def test_job_search_applies_filters_and_returns_listing_fields() -> None:
+    job = SimpleNamespace(
+        id=uuid4(),
+        title="Senior Data Analyst",
+        company_name="Example Ltd",
+        source="greenhouse",
+        canonical_url="https://example.test/jobs/1",
+        location="London",
+        work_mode="hybrid",
+        minimum_salary=Decimal("65000"),
+        maximum_salary=Decimal("85000"),
+        salary_currency="GBP",
+        salary_period="year",
+        posted_at=datetime(2026, 11, 30, tzinfo=timezone.utc),
+    )
+
+    class FakeSession:
+        def scalars(self, statement):
+            params = statement.compile().params
+            assert "%Analyst%" in params.values()
+            assert "%London%" in params.values()
+            assert "hybrid" in params.values()
+            assert Decimal("60000") in params.values()
+            assert "GBP" in params.values()
+            return SimpleNamespace(all=lambda: [job])
+
+    results = search_jobs(
+        q="Analyst",
+        location="London",
+        work_mode="hybrid",
+        minimum_salary=Decimal("60000"),
+        salary_currency="GBP",
+        posted_within_days=None,
+        sort="newest",
+        limit=30,
+        offset=0,
+        _user=SimpleNamespace(id=uuid4()),
+        session=FakeSession(),
+    )
+
+    assert len(results) == 1
+    assert results[0].title == "Senior Data Analyst"
+    assert results[0].location == "London"
+    assert results[0].minimum_salary == Decimal("65000")
+
+
+def test_job_search_supports_empty_results() -> None:
+    class FakeSession:
+        def scalars(self, statement):
+            return SimpleNamespace(all=lambda: [])
+
+    assert search_jobs(
+        q=None,
+        location=None,
+        work_mode=None,
+        minimum_salary=None,
+        salary_currency=None,
+        posted_within_days=None,
+        sort="newest",
+        limit=30,
+        offset=0,
+        _user=SimpleNamespace(id=uuid4()),
+        session=FakeSession(),
+    ) == []
+
+
+def test_job_salary_sort_requires_a_currency() -> None:
+    with pytest.raises(HTTPException) as raised:
+        search_jobs(
+            q=None,
+            location=None,
+            work_mode=None,
+            minimum_salary=None,
+            salary_currency=None,
+            posted_within_days=None,
+            sort="salary_high",
+            limit=30,
+            offset=0,
+            _user=SimpleNamespace(id=uuid4()),
+            session=SimpleNamespace(),
+        )
+
+    assert raised.value.status_code == 422

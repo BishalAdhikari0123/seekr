@@ -61,6 +61,7 @@ def test_health_endpoint_openapi_and_auth_protection(monkeypatch) -> None:
     assert "/cv/{document_id}/parse" in openapi.json()["paths"]
     assert "/tailoring" in openapi.json()["paths"]
     assert "/applications" in openapi.json()["paths"]
+    assert "/jobs" in openapi.json()["paths"]
     token_schema_ref = openapi.json()["paths"]["/auth/token"]["post"][
         "requestBody"
     ]["content"]["application/x-www-form-urlencoded"]["schema"]["$ref"]

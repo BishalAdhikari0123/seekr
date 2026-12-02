@@ -98,6 +98,9 @@
           <button class="nav-item active" data-view="matches" type="button">
             <span class="nav-icon">✳</span> For you
           </button>
+          <button class="nav-item" data-view="jobs" type="button">
+            <span class="nav-icon">⌕</span> Explore
+          </button>
           <button class="nav-item" data-view="applications" type="button">
             <span class="nav-icon">▤</span> Applications
           </button>
@@ -151,6 +154,73 @@
             </button>
           </div>
           <div id="matches-list" class="card-list"></div>
+        </section>
+
+        <section id="jobs-view" class="view hidden">
+          <div class="section-heading">
+            <div>
+              <h2>Explore roles</h2>
+              <p>Search available listings and narrow them by your priorities.</p>
+            </div>
+            <button id="refresh-jobs" class="button button-secondary" type="button">
+              Refresh listings
+            </button>
+          </div>
+          <form id="job-search-form" class="job-search-form">
+            <div class="job-search-grid">
+              <div>
+                <label for="job-search-query">Title or company</label>
+                <input id="job-search-query" type="search" maxlength="100" placeholder="e.g. Data Analyst" />
+              </div>
+              <div>
+                <label for="job-search-location">Location</label>
+                <input id="job-search-location" type="search" maxlength="150" placeholder="e.g. London" />
+              </div>
+              <div>
+                <label for="job-search-mode">Work mode</label>
+                <select id="job-search-mode">
+                  <option value="">Any mode</option>
+                  <option value="remote">Remote</option>
+                  <option value="hybrid">Hybrid</option>
+                  <option value="on_site">On-site</option>
+                </select>
+              </div>
+              <div>
+                <label for="job-search-posted">Posted</label>
+                <select id="job-search-posted">
+                  <option value="">Any time</option>
+                  <option value="7">Past week</option>
+                  <option value="30">Past month</option>
+                  <option value="90">Past 3 months</option>
+                </select>
+              </div>
+              <div>
+                <label for="job-search-min-salary">Minimum salary</label>
+                <input id="job-search-min-salary" type="number" min="0" step="1000" placeholder="Any" />
+              </div>
+              <div>
+                <label for="job-search-currency">Currency</label>
+                <select id="job-search-currency">
+                  <option value="">Any currency</option>
+                  <option value="GBP">GBP</option>
+                  <option value="USD">USD</option>
+                  <option value="EUR">EUR</option>
+                  <option value="CAD">CAD</option>
+                  <option value="AUD">AUD</option>
+                </select>
+              </div>
+              <div>
+                <label for="job-search-sort">Sort by</label>
+                <select id="job-search-sort">
+                  <option value="newest">Most recent</option>
+                  <option value="salary_high">Highest salary</option>
+                  <option value="salary_low">Lowest salary</option>
+                </select>
+              </div>
+              <button class="button button-primary" type="submit">Search roles</button>
+            </div>
+          </form>
+          <div id="jobs-list" class="card-list"></div>
         </section>
 
         <section id="applications-view" class="view hidden">
@@ -263,6 +333,7 @@
               <button class="button button-secondary" type="submit">Upload CV</button>
             </form>
             <div id="cv-list" class="cv-list"></div>
+            <div id="cv-extracted-list" class="cv-extracted-list"></div>
           </section>
         </section>
 

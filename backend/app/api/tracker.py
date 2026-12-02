@@ -12,11 +12,12 @@ from app.api.dependencies import get_current_user
 from app.api.schemas import (
     ApplicationCreate,
     ApplicationResponse,
+    ApplicationStatusEventResponse,
     ApplicationUpdate,
 )
 from app.core.security import decrypt_text, encrypt_text
 from app.db.session import get_db
-from app.models.entities import Application, Job, User
+from app.models.entities import Application, ApplicationStatusEvent, Job, User
 
 router = APIRouter(prefix="/applications", tags=["applications"])
 
@@ -35,6 +36,15 @@ def _serialize_application(application: Application) -> ApplicationResponse:
             else None
         ),
         applied_at=application.applied_at,
+        follow_up_at=application.follow_up_at,
+        status_history=[
+            ApplicationStatusEventResponse(
+                from_status=event.from_status,
+                to_status=event.to_status,
+                created_at=event.created_at,
+            )
+            for event in application.status_events
+        ],
         created_at=application.created_at,
         updated_at=application.updated_at,
     )
@@ -47,7 +57,10 @@ def _owned_application(
 ) -> Application:
     application = session.scalar(
         select(Application)
-        .options(selectinload(Application.job))
+        .options(
+            selectinload(Application.job),
+            selectinload(Application.status_events),
+        )
         .where(
             Application.id == application_id,
             Application.user_id == user_id,
@@ -67,7 +80,10 @@ def list_applications(
 ) -> list[ApplicationResponse]:
     applications = session.scalars(
         select(Application)
-        .options(selectinload(Application.job))
+        .options(
+            selectinload(Application.job),
+            selectinload(Application.status_events),
+        )
         .where(Application.user_id == user.id)
         .order_by(Application.updated_at.desc())
         .limit(limit)
@@ -93,11 +109,20 @@ def create_application(
             encrypt_text(payload.notes) if payload.notes is not None else None
         ),
         applied_at=payload.applied_at,
+        follow_up_at=payload.follow_up_at,
     )
     if application.status.value == "applied" and application.applied_at is None:
         application.applied_at = datetime.now(timezone.utc)
     session.add(application)
     try:
+        session.flush()
+        session.add(
+            ApplicationStatusEvent(
+                application_id=application.id,
+                from_status=None,
+                to_status=application.status,
+            )
+        )
         session.commit()
         session.refresh(application)
     except IntegrityError:
@@ -118,14 +143,25 @@ def update_application(
     session: Session = Depends(get_db),
 ) -> ApplicationResponse:
     application = _owned_application(session, user.id, application_id)
+    previous_status = application.status
     if payload.status is not None:
         application.status = payload.status
+        if application.status != previous_status:
+            session.add(
+                ApplicationStatusEvent(
+                    application_id=application.id,
+                    from_status=previous_status,
+                    to_status=application.status,
+                )
+            )
     if "notes" in payload.model_fields_set:
         application.notes_encrypted = (
             encrypt_text(payload.notes) if payload.notes is not None else None
         )
     if "applied_at" in payload.model_fields_set:
         application.applied_at = payload.applied_at
+    if "follow_up_at" in payload.model_fields_set:
+        application.follow_up_at = payload.follow_up_at
     if application.status.value == "applied" and application.applied_at is None:
         application.applied_at = datetime.now(timezone.utc)
     session.commit()

@@ -6,6 +6,7 @@ const state = {
   token: sessionStorage.getItem(TOKEN_KEY),
   email: "",
   matches: [],
+  jobs: [],
   applications: [],
   cvs: [],
   view: "matches",
@@ -85,6 +86,7 @@ function setView(view) {
   });
   const titles = {
     matches: ["YOUR OPPORTUNITIES", "A good fit, closer."],
+    jobs: ["FIND YOUR NEXT ROLE", "Explore opportunities."],
     applications: ["YOUR PROGRESS", "Every step counts."],
     profile: ["YOUR PREFERENCES", "Make it yours."],
   };
@@ -93,6 +95,7 @@ function setView(view) {
   showMessage(appMessage, "");
 
   if (view === "matches") loadMatches();
+  if (view === "jobs") loadJobs();
   if (view === "applications") loadApplications();
   if (view === "profile") {
     loadProfile();
@@ -233,9 +236,153 @@ function renderMatches(matches) {
     addTagRow(card, match.matched_skills);
     addTagRow(card, match.missing_skills, true);
     if (reasons.childElementCount) card.append(reasons);
+    const breakdown = document.createElement("details");
+    breakdown.className = "match-breakdown";
+    const breakdownTitle = document.createElement("summary");
+    breakdownTitle.textContent = "How we calculated fit";
+    breakdown.append(breakdownTitle);
+    const breakdownRows = [
+      ["Skills", "skill_overlap", "skills_known"],
+      ["Role title", "title_fit", "title_known"],
+      ["Location", "location_fit", "location_known"],
+      ["Salary", "salary_fit", "salary_known"],
+      ["Role description", "embedding_similarity", null],
+      ["Listing freshness", "freshness", "freshness_known"],
+    ];
+    const featureValues = match.features || {};
+    breakdownRows.forEach(([label, feature, known]) => {
+      if (known && !featureValues[known]) return;
+      const value = feature ? featureValues[feature] : null;
+      const row = document.createElement("div");
+      row.className = "breakdown-row";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const track = document.createElement("span");
+      track.className = "breakdown-track";
+      const bar = document.createElement("span");
+      bar.className = "breakdown-bar";
+      bar.style.width = `${Math.round(Math.max(0, Math.min(1, value ?? 0.5)) * 100)}%`;
+      track.append(bar);
+      const result = document.createElement("span");
+      result.className = "breakdown-value";
+      result.textContent = value === null
+        ? "Profile data missing"
+        : `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`;
+      row.append(name, track, result);
+      breakdown.append(row);
+    });
+    card.append(breakdown);
     card.append(actions);
     container.append(card);
   });
+}
+
+function formatSalary(job) {
+  if (job.minimum_salary == null && job.maximum_salary == null) return "";
+  const low = job.minimum_salary == null
+    ? job.maximum_salary
+    : job.minimum_salary.toLocaleString();
+  const high = job.maximum_salary == null
+    ? job.minimum_salary
+    : job.maximum_salary.toLocaleString();
+  const range = low === high ? low : `${low}–${high}`;
+  return `${job.salary_currency || ""} ${range}${job.salary_period ? ` / ${job.salary_period}` : ""}`.trim();
+}
+
+function renderJobs(jobs) {
+  const container = $("#jobs-list");
+  container.replaceChildren();
+  if (!jobs.length) {
+    displayEmpty(
+      container,
+      "No listings found",
+      "Try a broader title or location, or adjust the filters.",
+    );
+    return;
+  }
+  jobs.forEach((job) => {
+    const card = document.createElement("article");
+    card.className = "match-card";
+    const head = document.createElement("div");
+    head.className = "match-head";
+    const identity = document.createElement("div");
+    const title = document.createElement("a");
+    title.className = "match-title";
+    title.href = job.canonical_url;
+    title.target = "_blank";
+    title.rel = "noopener noreferrer";
+    title.textContent = job.title;
+    const company = document.createElement("p");
+    company.className = "match-company";
+    company.textContent = job.company_name;
+    identity.append(title, company);
+    head.append(identity);
+    card.append(head);
+    const metadata = [job.location, job.work_mode, formatSalary(job)]
+      .filter(Boolean)
+      .join(" · ");
+    if (metadata) {
+      const detail = document.createElement("p");
+      detail.className = "job-metadata";
+      detail.textContent = metadata;
+      card.append(detail);
+    }
+    const source = document.createElement("span");
+    source.className = "source-badge";
+    source.textContent = `Source: ${formatJobSource(job.source)}`;
+    card.append(source);
+    const actions = document.createElement("div");
+    actions.className = "match-actions";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "button button-primary";
+    save.textContent = "Save role";
+    save.addEventListener("click", () => saveMatch({ job_id: job.id }, save));
+    const open = document.createElement("a");
+    open.className = "button button-secondary";
+    open.href = job.canonical_url;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    open.textContent = "View listing ↗";
+    actions.append(save, open);
+    card.append(actions);
+    container.append(card);
+  });
+}
+
+async function loadJobs(event) {
+  if (event) event.preventDefault();
+  if (!state.token) return;
+  const container = $("#jobs-list");
+  const params = new URLSearchParams();
+  const query = $("#job-search-query").value.trim();
+  const location = $("#job-search-location").value.trim();
+  const workMode = $("#job-search-mode").value;
+  const postedWithin = $("#job-search-posted").value;
+  const minimumSalary = $("#job-search-min-salary").value;
+  const salaryCurrency = $("#job-search-currency").value;
+  const sort = $("#job-search-sort").value;
+  if ((minimumSalary || sort !== "newest") && !salaryCurrency) {
+    showMessage(appMessage, "Select a salary currency to filter or sort by salary.");
+    return;
+  }
+  container.setAttribute("aria-busy", "true");
+  if (query) params.set("q", query);
+  if (location) params.set("location", location);
+  if (workMode) params.set("work_mode", workMode);
+  if (postedWithin) params.set("posted_within_days", postedWithin);
+  if (minimumSalary) params.set("minimum_salary", minimumSalary);
+  if (salaryCurrency) params.set("salary_currency", salaryCurrency);
+  if (sort) params.set("sort", sort);
+  try {
+    state.jobs = await api(`/jobs?${params.toString()}`);
+    renderJobs(state.jobs);
+    showMessage(appMessage, "");
+  } catch (error) {
+    showMessage(appMessage, error.message);
+  } finally {
+    container.removeAttribute("aria-busy");
+  }
 }
 
 async function loadMatches() {
@@ -398,17 +545,87 @@ function renderApplications(applications) {
     });
     status.addEventListener("change", async () => {
       try {
-        await api(`/applications/${application.id}`, {
+        const updated = await api(`/applications/${application.id}`, {
           method: "PATCH",
           body: JSON.stringify({ status: status.value }),
         });
+        Object.assign(application, updated);
+        renderApplications(state.applications);
         showMessage(appMessage, "Application status updated.", true);
       } catch (error) {
         showMessage(appMessage, error.message);
         status.value = application.status;
       }
     });
-    card.append(info, status);
+    const editor = document.createElement("div");
+    editor.className = "application-editor";
+    const notesLabel = document.createElement("label");
+    notesLabel.textContent = "Private notes";
+    const notes = document.createElement("textarea");
+    notes.maxLength = 10000;
+    notes.value = application.notes || "";
+    notesLabel.append(notes);
+    const followUpLabel = document.createElement("label");
+    followUpLabel.textContent = "Follow up on";
+    const followUp = document.createElement("input");
+    followUp.type = "date";
+    followUp.value = application.follow_up_at
+      ? new Date(application.follow_up_at).toISOString().slice(0, 10)
+      : "";
+    followUpLabel.append(followUp);
+    if (followUp.value) {
+      const today = new Date();
+      const todayKey = [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, "0"),
+        String(today.getDate()).padStart(2, "0"),
+      ].join("-");
+      const reminder = document.createElement("small");
+      reminder.className = "follow-up-status";
+      reminder.textContent = followUp.value < todayKey
+        ? "Follow-up is overdue"
+        : followUp.value === todayKey
+          ? "Follow-up is due today"
+          : `Reminder set for ${new Date(application.follow_up_at).toLocaleDateString()}`;
+      followUpLabel.append(reminder);
+    }
+    const saveDetails = document.createElement("button");
+    saveDetails.type = "button";
+    saveDetails.className = "button button-secondary";
+    saveDetails.textContent = "Save notes & reminder";
+    saveDetails.addEventListener("click", async () => {
+      saveDetails.disabled = true;
+      try {
+        const updated = await api(`/applications/${application.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            notes: notes.value,
+            follow_up_at: followUp.value
+              ? new Date(`${followUp.value}T12:00:00Z`).toISOString()
+              : null,
+          }),
+        });
+        Object.assign(application, updated);
+        renderApplications(state.applications);
+        showMessage(appMessage, "Notes and follow-up reminder saved.", true);
+      } catch (error) {
+        showMessage(appMessage, error.message);
+        saveDetails.disabled = false;
+      }
+    });
+    editor.append(notesLabel, followUpLabel, saveDetails);
+    const history = document.createElement("ol");
+    history.className = "status-history";
+    (application.status_history || []).forEach((event) => {
+      const entry = document.createElement("li");
+      const transition = event.from_status
+        ? `${event.from_status} → ${event.to_status}`
+        : `Added as ${event.to_status}`;
+      entry.textContent = `${transition} · ${new Date(event.created_at).toLocaleDateString()}`;
+      history.append(entry);
+    });
+    card.append(info, status, editor);
+    if (history.childElementCount) card.append(history);
     container.append(card);
   });
 }
@@ -485,7 +702,9 @@ async function saveProfile(event) {
 
 function renderCVs(cvs) {
   const container = $("#cv-list");
+  const extractedContainer = $("#cv-extracted-list");
   container.replaceChildren();
+  extractedContainer.replaceChildren();
   if (!cvs.length) {
     const note = document.createElement("p");
     note.className = "muted";
@@ -527,7 +746,105 @@ function renderCVs(cvs) {
     actions.append(remove);
     item.append(details, actions);
     container.append(item);
+    if (cv.parsed) renderParsedCV(cv, index, extractedContainer);
   });
+}
+
+function renderParsedCV(cv, index, container) {
+  const review = document.createElement("article");
+  review.className = "cv-review";
+  const heading = document.createElement("h3");
+  heading.textContent = `Extracted details from CV ${index + 1}`;
+  review.append(heading);
+  const skills = cv.parsed.skills || [];
+  const skillSummary = document.createElement("p");
+  skillSummary.textContent = skills.length
+    ? `Skills: ${skills.join(", ")}`
+    : "No skills were extracted.";
+  review.append(skillSummary);
+  const experience = cv.parsed.experience || [];
+  if (experience.length) {
+    const experienceTitle = document.createElement("strong");
+    experienceTitle.textContent = "Experience";
+    const experienceList = document.createElement("ul");
+    experience.slice(0, 5).forEach((role) => {
+      const entry = document.createElement("li");
+      const employer = role.employer ? ` · ${role.employer}` : "";
+      entry.textContent = `${role.title}${employer}`;
+      experienceList.append(entry);
+    });
+    review.append(experienceTitle, experienceList);
+  }
+  const education = cv.parsed.education || [];
+  if (education.length) {
+    const educationTitle = document.createElement("strong");
+    educationTitle.textContent = "Education";
+    const educationList = document.createElement("ul");
+    education.slice(0, 5).forEach((study) => {
+      const entry = document.createElement("li");
+      entry.textContent = study.institution
+        ? `${study.qualification} · ${study.institution}`
+        : study.qualification;
+      educationList.append(entry);
+    });
+    review.append(educationTitle, educationList);
+  }
+  const actions = document.createElement("div");
+  actions.className = "match-actions";
+  if (experience.length) {
+    const roleSelect = document.createElement("select");
+    roleSelect.setAttribute("aria-label", "Choose an extracted role for your target titles");
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Choose a role to target";
+    roleSelect.append(placeholder);
+    experience.forEach((role) => {
+      const option = document.createElement("option");
+      option.value = role.title;
+      option.textContent = role.title;
+      roleSelect.append(option);
+    });
+    const useRole = document.createElement("button");
+    useRole.type = "button";
+    useRole.className = "button button-secondary";
+    useRole.textContent = "Use selected role";
+    useRole.addEventListener("click", () => {
+      if (!roleSelect.value) return;
+      const currentTitles = listInput($("#profile-titles").value);
+      if (!currentTitles.some((title) => title.toLocaleLowerCase() === roleSelect.value.toLocaleLowerCase())) {
+        currentTitles.push(roleSelect.value);
+      }
+      $("#profile-titles").value = currentTitles.join(", ");
+      showMessage(
+        appMessage,
+        "The selected role is in your profile form. Review it and save your preferences.",
+        true,
+      );
+    });
+    actions.append(roleSelect, useRole);
+  }
+  const applySkills = document.createElement("button");
+  applySkills.type = "button";
+  applySkills.className = "button button-secondary";
+  applySkills.textContent = "Add extracted skills to profile";
+  applySkills.addEventListener("click", () => {
+    const currentSkills = listInput($("#profile-skills").value);
+    const combined = new Map(
+      [...currentSkills, ...skills].map((skill) => [skill.toLocaleLowerCase(), skill]),
+    );
+    $("#profile-skills").value = [...combined.values()].join(", ");
+    if (!$("#profile-seniority").value && cv.parsed.seniority) {
+      $("#profile-seniority").value = cv.parsed.seniority;
+    }
+    showMessage(
+      appMessage,
+      "Extracted skills are in your profile form. Review them and save your preferences.",
+      true,
+    );
+  });
+  actions.append(applySkills);
+  review.append(actions);
+  container.append(review);
 }
 
 async function loadCVs() {
@@ -644,6 +961,8 @@ document.querySelectorAll(".nav-item[data-view]").forEach((button) => {
   button.addEventListener("click", () => setView(button.dataset.view));
 });
 $("#refresh-matches").addEventListener("click", loadMatches);
+$("#refresh-jobs").addEventListener("click", loadJobs);
+$("#job-search-form").addEventListener("submit", loadJobs);
 $("#refresh-applications").addEventListener("click", loadApplications);
 $("#profile-form").addEventListener("submit", saveProfile);
 $("#cv-form").addEventListener("submit", uploadCV);

@@ -129,6 +129,18 @@ input::placeholder { color: #a4aaa4; }
 .match-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .match-actions .button { min-height: 34px; padding: 0 11px; font-size: 10px; }
 .match-reasons { margin: 9px 0 0; padding-left: 16px; color: #6f7a72; font-size: 10px; line-height: 1.7; }
+.match-breakdown { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.match-breakdown summary { width: fit-content; color: #5d7464; cursor: pointer; font-size: 10px; font-weight: 700; }
+.breakdown-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(90px, 2fr) minmax(95px, auto); align-items: center; gap: 10px; margin-top: 9px; color: #718078; font-size: 10px; }
+.breakdown-track { height: 6px; overflow: hidden; border-radius: 6px; background: #edf0ea; }
+.breakdown-bar { display: block; height: 100%; border-radius: inherit; background: #71917a; }
+.breakdown-value { color: #6c786f; text-align: right; }
+.job-search-form { margin: 0 0 15px; padding: 18px; border: 1px solid var(--line); border-radius: 9px; background: var(--white); }
+.job-search-grid { display: grid; grid-template-columns: minmax(150px, 1.5fr) minmax(130px, 1.2fr) repeat(2, minmax(120px, .8fr)) minmax(140px, .9fr) auto; align-items: end; gap: 10px; }
+.job-search-grid label, .application-editor label { display: block; margin-bottom: 6px; color: #536258; font-size: 10px; font-weight: 700; }
+.job-search-grid input, .job-search-grid select { min-height: 39px; padding: 8px 10px; font-size: 11px; }
+.job-search-grid .button { min-height: 39px; white-space: nowrap; }
+.job-metadata { margin: 12px 0 5px; color: #748078; font-size: 11px; }
 .empty-state { padding: 35px 20px; border: 1px dashed #dfe4dc; border-radius: 9px; color: #7e887f; text-align: center; background: rgba(255,255,255,.55); font-size: 12px; line-height: 1.7; }
 .empty-state strong { display: block; margin-bottom: 5px; color: #42584a; font: 700 14px "Segoe UI", sans-serif; }
 .application-list { display: grid; gap: 10px; }
@@ -137,6 +149,12 @@ input::placeholder { color: #a4aaa4; }
 .application-card p { margin: 5px 0; color: var(--muted); font-size: 10px; }
 .application-meta { color: #939b93; font-size: 9px; }
 .application-card select { width: auto; min-width: 125px; min-height: 36px; font-size: 10px; }
+.application-editor { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(150px, .45fr); align-items: end; gap: 10px; }
+.application-editor textarea { width: 100%; min-height: 72px; resize: vertical; padding: 10px; border: 1px solid #dfe3dc; border-radius: 8px; color: var(--ink); background: var(--white); font: inherit; font-size: 11px; }
+.application-editor input { min-height: 38px; padding: 8px 10px; font-size: 11px; }
+.follow-up-status { display: block; margin-top: 5px; color: #78817b; font-size: 9px; }
+.application-editor .button { grid-column: 1 / -1; justify-self: start; }
+.status-history { display: flex; grid-column: 1 / -1; flex-wrap: wrap; gap: 7px 17px; margin: 0; padding: 11px 0 0 18px; border-top: 1px solid var(--line); color: #758078; font-size: 10px; }
 .profile-form { padding: 22px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; }
 .field { min-width: 0; }
@@ -152,6 +170,12 @@ input::placeholder { color: #a4aaa4; }
 .upload-row { display: flex; align-items: center; gap: 12px; }
 .upload-row input { max-width: 440px; border: 0; padding-left: 0; background: transparent; font-size: 11px; }
 .cv-list { display: grid; gap: 8px; margin-top: 13px; }
+.cv-extracted-list { display: grid; gap: 9px; margin-top: 11px; }
+.cv-review { padding: 14px; border: 1px solid #e8ebe4; border-radius: 8px; background: #fbfcf8; color: #69756d; font-size: 10px; line-height: 1.6; }
+.cv-review h3 { margin: 0 0 7px; color: #34483b; font-size: 12px; }
+.cv-review p { margin: 6px 0; }
+.cv-review strong { color: #536258; }
+.cv-review ul { display: flex; flex-wrap: wrap; gap: 3px 18px; margin: 5px 0 10px; padding-left: 17px; }
 .cv-item { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 11px 12px; border-radius: 7px; background: #f7f8f4; }
 .cv-item strong { font-size: 10px; }
 .cv-item .muted { margin: 4px 0 0; font-size: 9px; }
@@ -176,6 +200,7 @@ input::placeholder { color: #a4aaa4; }
   .story-caption { left: 35px; }
   .sidebar { width: 205px; }
   .workspace { margin-left: 205px; padding-right: 22px; padding-left: 22px; }
+  .job-search-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
   .auth-shell { display: block; }
@@ -208,6 +233,13 @@ input::placeholder { color: #a4aaa4; }
   .section-heading h2 { font-size: 16px; }
   .section-heading .button { min-height: 35px; padding: 0 9px; font-size: 9px; }
   .match-card { padding: 15px; }
+  .job-search-grid { grid-template-columns: 1fr 1fr; }
+  .job-search-grid > div:first-child, .job-search-grid > div:nth-child(2) { grid-column: 1 / -1; }
+  .breakdown-row { grid-template-columns: minmax(75px, 1fr) minmax(65px, 1.4fr) minmax(85px, auto); gap: 7px; font-size: 9px; }
+  .application-card { grid-template-columns: 1fr; }
+  .application-card select { grid-row: 2; justify-self: start; }
+  .application-editor { grid-template-columns: 1fr; }
+  .application-editor .button { grid-column: auto; }
   .form-grid { grid-template-columns: 1fr; }
   .field-wide { grid-column: auto; }
   .profile-form { padding: 15px; }

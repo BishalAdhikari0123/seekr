@@ -172,12 +172,20 @@ class ApplicationCreate(APIModel):
     status: ApplicationStatus = ApplicationStatus.SAVED
     notes: str | None = Field(default=None, max_length=10000)
     applied_at: datetime | None = None
+    follow_up_at: datetime | None = None
 
 
 class ApplicationUpdate(APIModel):
     status: ApplicationStatus | None = None
     notes: str | None = Field(default=None, max_length=10000)
     applied_at: datetime | None = None
+    follow_up_at: datetime | None = None
+
+
+class ApplicationStatusEventResponse(BaseModel):
+    from_status: ApplicationStatus | None
+    to_status: ApplicationStatus
+    created_at: datetime
 
 
 class ApplicationResponse(BaseModel):
@@ -189,6 +197,8 @@ class ApplicationResponse(BaseModel):
     status: ApplicationStatus
     notes: str | None
     applied_at: datetime | None
+    follow_up_at: datetime | None
+    status_history: list[ApplicationStatusEventResponse]
     created_at: datetime
     updated_at: datetime
 
@@ -217,3 +227,18 @@ class MatchResponse(BaseModel):
     missing_skills: list[str]
     missing_critical_skills: list[str]
     features: dict[str, float]
+
+
+class JobListingResponse(BaseModel):
+    id: UUID
+    title: str
+    company_name: str
+    source: str
+    canonical_url: str
+    location: str | None
+    work_mode: str | None
+    minimum_salary: Decimal | None
+    maximum_salary: Decimal | None
+    salary_currency: str | None
+    salary_period: str | None
+    posted_at: datetime | None
