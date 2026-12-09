@@ -127,6 +127,32 @@ def test_job_detail_returns_full_description() -> None:
     assert result.title == job.title
 
 
+def test_job_detail_decodes_escaped_html_description() -> None:
+    job = SimpleNamespace(
+        id=uuid4(),
+        title="Lead Data Scientist",
+        company_name="Example",
+        source="greenhouse",
+        canonical_url="https://example.test/jobs/1",
+        location=None,
+        work_mode=None,
+        minimum_salary=None,
+        maximum_salary=None,
+        salary_currency=None,
+        salary_period=None,
+        posted_at=None,
+        description="&lt;p&gt;Build models&lt;/p&gt;&lt;p&gt;Lead a team&lt;/p&gt;",
+    )
+
+    result = get_job(
+        job_id=job.id,
+        _user=SimpleNamespace(id=uuid4()),
+        session=SimpleNamespace(get=lambda *_args: job),
+    )
+
+    assert result.description == "Build models\nLead a team"
+
+
 def test_job_detail_returns_404_for_unknown_job() -> None:
     with pytest.raises(HTTPException) as raised:
         get_job(

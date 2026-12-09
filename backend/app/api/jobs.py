@@ -13,6 +13,7 @@ from app.api.dependencies import get_current_user
 from app.api.schemas import JobDetailResponse, JobListingResponse
 from app.db.session import get_db
 from app.models.entities import Job, User
+from app.pipeline.cleaning import normalize_description
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -39,7 +40,7 @@ def get_job(
         salary_currency=job.salary_currency,
         salary_period=job.salary_period,
         posted_at=job.posted_at,
-        description=job.description,
+        description=normalize_description(job.description),
     )
 
 

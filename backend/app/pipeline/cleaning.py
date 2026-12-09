@@ -83,6 +83,57 @@ class _PlainTextParser(HTMLParser):
         self.parts.append(data)
 
 
+class _DescriptionParser(HTMLParser):
+    _BLOCK_TAGS = {
+        "article",
+        "blockquote",
+        "div",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "li",
+        "ol",
+        "p",
+        "section",
+        "ul",
+    }
+    _IGNORED_TAGS = {"script", "style", "template"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._ignored_depth = 0
+
+    def handle_starttag(
+        self,
+        tag: str,
+        attrs: list[tuple[str, str | None]],
+    ) -> None:
+        if tag in self._IGNORED_TAGS:
+            self._ignored_depth += 1
+            return
+        if self._ignored_depth:
+            return
+        if tag in self._BLOCK_TAGS or tag in {"br", "hr"}:
+            self.parts.append("\n")
+        if tag == "li":
+            self.parts.append("• ")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._IGNORED_TAGS and self._ignored_depth:
+            self._ignored_depth -= 1
+            return
+        if not self._ignored_depth and tag in self._BLOCK_TAGS:
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self._ignored_depth:
+            self.parts.append(data)
+
+
 class JobCleaningError(ValueError):
     """Raised when a source listing contains invalid or contradictory values."""
 
@@ -104,6 +155,18 @@ def _plain_text(value: str) -> str:
     parser = _PlainTextParser()
     parser.feed(decoded)
     return _WHITESPACE.sub(" ", " ".join(parser.parts)).strip()
+
+
+def normalize_description(value: str) -> str:
+    """Convert plain, HTML, or entity-escaped HTML descriptions to readable text."""
+    decoded = value
+    for _ in range(2):
+        decoded = html.unescape(decoded)
+    parser = _DescriptionParser()
+    parser.feed(decoded)
+    parser.close()
+    lines = (_WHITESPACE.sub(" ", line).strip() for line in "".join(parser.parts).splitlines())
+    return "\n".join(line for line in lines if line)
 
 
 def normalize_title(value: str) -> str:
@@ -221,6 +284,7 @@ def clean_job(job: RawJob) -> CleanedJob:
     fields.update(
         title=title,
         company_name=company_name,
+        description=normalize_description(job.description),
         normalized_title=normalize_title_key(title),
         normalized_company=company_name.casefold(),
         company_key=company_key,
