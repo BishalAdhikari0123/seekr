@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 import re
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -145,6 +145,44 @@ class ParsedCV(APIModel):
     seniority: Seniority | None = None
 
 
+CVSkillText = Annotated[str, Field(min_length=1, max_length=150)]
+CVBulletText = Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class UKCVDraftExperience(APIModel):
+    title: str = Field(min_length=1, max_length=200)
+    employer: str | None = Field(default=None, max_length=200)
+    start_date: str | None = Field(default=None, max_length=100)
+    end_date: str | None = Field(default=None, max_length=100)
+    accomplishments: list[CVBulletText] = Field(default_factory=list, max_length=20)
+
+
+class UKCVDraftEducation(APIModel):
+    qualification: str = Field(min_length=1, max_length=300)
+    institution: str | None = Field(default=None, max_length=200)
+    start_date: str | None = Field(default=None, max_length=100)
+    end_date: str | None = Field(default=None, max_length=100)
+
+
+class UKCVDraftExportRequest(APIModel):
+    full_name: str = Field(min_length=1, max_length=150)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=50)
+    location: str | None = Field(default=None, max_length=150)
+    target_job_title: str = Field(min_length=1, max_length=200)
+    professional_profile: str = Field(default="", max_length=4000)
+    skills: list[CVSkillText] = Field(default_factory=list, max_length=50)
+    experience: list[UKCVDraftExperience] = Field(default_factory=list, max_length=30)
+    education: list[UKCVDraftEducation] = Field(default_factory=list, max_length=30)
+
+    @field_validator("full_name", "target_job_title")
+    @classmethod
+    def reject_blank_required_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+
 class GroundingEvidence(APIModel):
     source_fact_id: str
     quote: str = Field(min_length=1, max_length=500)
@@ -165,6 +203,10 @@ class CVDocumentResponse(BaseModel):
     media_type: str
     uploaded_at: datetime
     parsed: ParsedCV | None = None
+
+
+class CVTextResponse(BaseModel):
+    text: str
 
 
 class ApplicationCreate(APIModel):

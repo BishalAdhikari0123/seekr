@@ -348,13 +348,21 @@ function renderJobs(jobs) {
     quickView.className = "button button-secondary";
     quickView.textContent = "Quick view";
     quickView.addEventListener("click", () => showJobDetails(job.id));
+    const tailor = document.createElement("button");
+    tailor.type = "button";
+    tailor.className = "button button-secondary";
+    tailor.textContent = "Tailor CV";
+    tailor.addEventListener("click", () => tailorForMatch({
+      job_id: job.id,
+      title: job.title,
+    }, tailor));
     const open = document.createElement("a");
     open.className = "button button-secondary";
     open.href = job.canonical_url;
     open.target = "_blank";
     open.rel = "noopener noreferrer";
     open.textContent = "View listing ↗";
-    actions.append(save, quickView, open);
+    actions.append(save, quickView, tailor, open);
     card.append(actions);
     container.append(card);
   });
@@ -488,7 +496,7 @@ async function dismissMatch(match, card) {
   }
 }
 
-function renderTailoring(result) {
+function renderTailoring(result, parsedCV, match) {
   const container = $("#tailoring-results");
   container.replaceChildren();
   const sections = [
@@ -512,10 +520,224 @@ function renderTailoring(result) {
     });
     container.append(list);
   });
+  const actions = document.createElement("div");
+  actions.className = "match-actions";
+  const editCV = document.createElement("button");
+  editCV.type = "button";
+  editCV.className = "button button-primary";
+  editCV.textContent = "Edit a UK-style CV";
+  editCV.addEventListener("click", () => {
+    $("#tailoring-dialog").close();
+    openUKCVDraft(parsedCV, result, match);
+  });
+  actions.append(editCV);
+  container.append(actions);
   $("#tailoring-dialog").showModal();
 }
 
+function createDraftField(labelText, name, value, multiline = false) {
+  const label = document.createElement("label");
+  label.textContent = labelText;
+  const input = document.createElement(multiline ? "textarea" : "input");
+  input.name = name;
+  input.value = value || "";
+  if (multiline) input.rows = 4;
+  label.append(input);
+  return { label, input };
+}
+
+function appendUKCVExperience(container, role, index) {
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "uk-cv-entry";
+  const legend = document.createElement("legend");
+  legend.textContent = `Role ${index + 1}`;
+  fieldset.append(legend);
+  const fields = [
+    createDraftField("Job title", `experience-${index}-title`, role.title),
+    createDraftField("Employer", `experience-${index}-employer`, role.employer),
+    createDraftField("Start date", `experience-${index}-start`, role.start_date),
+    createDraftField("End date", `experience-${index}-end`, role.end_date),
+    createDraftField(
+      "Achievements (one per line)",
+      `experience-${index}-accomplishments`,
+      (role.accomplishments || []).join("\n"),
+      true,
+    ),
+  ];
+  fields[4].label.classList.add("uk-cv-wide");
+  fields.forEach(({ label }) => fieldset.append(label));
+  container.append(fieldset);
+}
+
+function appendUKCVEducation(container, study, index) {
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "uk-cv-entry";
+  const legend = document.createElement("legend");
+  legend.textContent = `Qualification ${index + 1}`;
+  fieldset.append(legend);
+  [
+    createDraftField("Qualification", `education-${index}-qualification`, study.qualification),
+    createDraftField("Institution", `education-${index}-institution`, study.institution),
+    createDraftField("Start date", `education-${index}-start`, study.start_date),
+    createDraftField("End date", `education-${index}-end`, study.end_date),
+  ].forEach(({ label }) => fieldset.append(label));
+  container.append(fieldset);
+}
+
+function openUKCVDraft(parsedCV, tailoring, match) {
+  const form = $("#uk-cv-draft-form");
+  form.reset();
+  form.elements.namedItem("target_job_title").value = match.title;
+  form.elements.namedItem("skills").value = (parsedCV.skills || []).join(", ");
+  const experienceContainer = $("#uk-cv-experience");
+  const educationContainer = $("#uk-cv-education");
+  experienceContainer.replaceChildren();
+  educationContainer.replaceChildren();
+
+  (parsedCV.experience || []).forEach((role, index) => {
+    appendUKCVExperience(experienceContainer, role, index);
+  });
+
+  (parsedCV.education || []).forEach((study, index) => {
+    appendUKCVEducation(educationContainer, study, index);
+  });
+
+  const suggestions = $("#uk-cv-suggestions");
+  suggestions.replaceChildren();
+  const bulletSuggestions = tailoring.cv_bullet_suggestions || [];
+  if (!bulletSuggestions.length) {
+    const note = document.createElement("p");
+    note.className = "muted";
+    note.textContent = "No tailored bullet suggestions were returned.";
+    suggestions.append(note);
+  }
+  bulletSuggestions.forEach((suggestion) => {
+    const item = document.createElement("div");
+    item.className = "uk-cv-suggestion";
+    const text = document.createElement("p");
+    text.textContent = suggestion.text;
+    const roleLabel = document.createElement("label");
+    roleLabel.textContent = "Add to experience";
+    const roleSelect = document.createElement("select");
+    roleSelect.setAttribute("aria-label", "Choose which role receives this CV suggestion");
+    (parsedCV.experience || []).forEach((role, index) => {
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = [role.title, role.employer].filter(Boolean).join(" · ");
+      roleSelect.append(option);
+    });
+    const evidence = (suggestion.evidence || []).find((item) =>
+      item.source_fact_id.startsWith("experience:"),
+    );
+    const evidenceIndex = evidence
+      ? Number(evidence.source_fact_id.split(":")[1])
+      : -1;
+    if (evidenceIndex >= 0 && evidenceIndex < roleSelect.options.length) {
+      roleSelect.value = String(evidenceIndex);
+    }
+    roleLabel.append(roleSelect);
+    const addButton = document.createElement("button");
+    addButton.type = "button";
+    addButton.className = "button button-secondary";
+    addButton.textContent = "Add suggestion";
+    addButton.disabled = roleSelect.options.length === 0;
+    addButton.addEventListener("click", () => {
+      const index = roleSelect.value;
+      const accomplishments = form.elements.namedItem(
+        `experience-${index}-accomplishments`,
+      );
+      if (!accomplishments) return;
+      const existing = accomplishments.value
+        .split(/\r?\n/)
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (!existing.includes(suggestion.text)) {
+        accomplishments.value = [...existing, suggestion.text].join("\n");
+      }
+    });
+    item.append(text, roleLabel, addButton);
+    suggestions.append(item);
+  });
+  $("#uk-cv-export-status").textContent = "";
+  $("#uk-cv-dialog").showModal();
+}
+
+async function exportUKCVDraft(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = $("#uk-cv-export");
+  const value = (name) => form.elements.namedItem(name).value.trim();
+  const lines = (name) => value(name).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const experience = Array.from($("#uk-cv-experience").querySelectorAll("fieldset"))
+    .map((_fieldset, index) => ({
+      title: value(`experience-${index}-title`),
+      employer: value(`experience-${index}-employer`) || null,
+      start_date: value(`experience-${index}-start`) || null,
+      end_date: value(`experience-${index}-end`) || null,
+      accomplishments: lines(`experience-${index}-accomplishments`),
+    }))
+    .filter((role) => role.title);
+  const education = Array.from($("#uk-cv-education").querySelectorAll("fieldset"))
+    .map((_fieldset, index) => ({
+      qualification: value(`education-${index}-qualification`),
+      institution: value(`education-${index}-institution`) || null,
+      start_date: value(`education-${index}-start`) || null,
+      end_date: value(`education-${index}-end`) || null,
+    }))
+    .filter((study) => study.qualification);
+  const draft = {
+    full_name: value("full_name"),
+    email: value("email") || null,
+    phone: value("phone") || null,
+    location: value("location") || null,
+    target_job_title: value("target_job_title"),
+    professional_profile: value("professional_profile"),
+    skills: value("skills").split(",").map((skill) => skill.trim()).filter(Boolean),
+    experience,
+    education,
+  };
+  submit.disabled = true;
+  $("#uk-cv-export-status").textContent = "Preparing your CV…";
+  try {
+    const response = await fetch("/cv/draft/export", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${state.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(draft),
+    });
+    if (response.status === 401 && state.token) {
+      signOut();
+      throw new Error("Your session expired. Please sign in again.");
+    }
+    if (!response.ok) {
+      let payload = {};
+      try {
+        payload = await response.json();
+      } catch {
+        // The response may be empty for an error status.
+      }
+      throw new Error(apiError(payload, `CV export failed (${response.status})`));
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "Seekr-UK-CV.docx";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    $("#uk-cv-export-status").textContent = "Your editable UK-style CV was downloaded.";
+  } catch (error) {
+    $("#uk-cv-export-status").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+}
+
 async function tailorForMatch(match, button) {
+  const defaultLabel = button.textContent;
   let cvs;
   try {
     cvs = await api("/cv");
@@ -545,12 +767,12 @@ async function tailorForMatch(match, button) {
         consent_version: CONSENT_VERSION,
       }),
     });
-    renderTailoring(result);
+    renderTailoring(result, parsedCV.parsed, match);
   } catch (error) {
     showMessage(appMessage, error.message);
   } finally {
     button.disabled = false;
-    button.textContent = "Tailor materials";
+    button.textContent = defaultLabel;
   }
 }
 
@@ -656,7 +878,29 @@ function renderApplications(applications) {
         saveDetails.disabled = false;
       }
     });
-    editor.append(notesLabel, followUpLabel, saveDetails);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "button button-secondary";
+    remove.textContent = "Remove from tracker";
+    remove.setAttribute("aria-label", `Remove ${application.title} from tracker`);
+    remove.addEventListener("click", async () => {
+      if (!window.confirm(
+        `Remove "${application.title}" from your tracker? Its notes and status history will also be deleted.`,
+      )) return;
+      remove.disabled = true;
+      try {
+        await api(`/applications/${application.id}`, { method: "DELETE" });
+        state.applications = state.applications.filter(
+          (item) => item.id !== application.id,
+        );
+        renderApplications(state.applications);
+        showMessage(appMessage, "Application removed from your tracker.", true);
+      } catch (error) {
+        showMessage(appMessage, error.message);
+        remove.disabled = false;
+      }
+    });
+    editor.append(notesLabel, followUpLabel, saveDetails, remove);
     const history = document.createElement("ol");
     history.className = "status-history";
     (application.status_history || []).forEach((event) => {
@@ -773,6 +1017,12 @@ function renderCVs(cvs) {
     details.append(title, subtitle, parseStatus);
     const actions = document.createElement("div");
     actions.className = "cv-actions";
+    const read = document.createElement("button");
+    read.type = "button";
+    read.className = "button button-secondary";
+    read.textContent = "Read CV";
+    read.addEventListener("click", () => readCV(cv.id, read, parseStatus));
+    actions.append(read);
     if (!cv.parsed) {
       const parse = document.createElement("button");
       parse.type = "button";
@@ -899,6 +1149,22 @@ async function loadCVs() {
   }
 }
 
+async function readCV(id, button, status) {
+  status.textContent = "";
+  button.disabled = true;
+  button.textContent = "Reading…";
+  try {
+    const result = await api(`/cv/${id}/text`);
+    $("#cv-text-content").textContent = result.text;
+    $("#cv-text-dialog").showModal();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Read CV";
+  }
+}
+
 async function uploadCV(event) {
   event.preventDefault();
   const file = $("#cv-file").files[0];
@@ -1009,8 +1275,17 @@ $("#job-search-form").addEventListener("submit", loadJobs);
 $("#refresh-applications").addEventListener("click", loadApplications);
 $("#profile-form").addEventListener("submit", saveProfile);
 $("#cv-form").addEventListener("submit", uploadCV);
+$("#uk-cv-draft-form").addEventListener("submit", exportUKCVDraft);
+$("#uk-cv-add-experience").addEventListener("click", () => {
+  appendUKCVExperience($("#uk-cv-experience"), { accomplishments: [] }, $("#uk-cv-experience").children.length);
+});
+$("#uk-cv-add-education").addEventListener("click", () => {
+  appendUKCVEducation($("#uk-cv-education"), {}, $("#uk-cv-education").children.length);
+});
 $("#tailoring-close").addEventListener("click", () => $("#tailoring-dialog").close());
 $("#job-detail-close").addEventListener("click", () => $("#job-detail-dialog").close());
+$("#cv-text-close").addEventListener("click", () => $("#cv-text-dialog").close());
+$("#uk-cv-close").addEventListener("click", () => $("#uk-cv-dialog").close());
 async function restoreSession() {
   if (!state.token) return;
   try {

@@ -372,5 +372,66 @@
         <a id="job-detail-original" class="button button-secondary" href="#" target="_blank" rel="noopener noreferrer">View original listing ↗</a>
       </div>
     </dialog>
+    <dialog id="cv-text-dialog" class="cv-dialog">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">PRIVATE CV PREVIEW</p>
+          <h2>Read your uploaded CV</h2>
+        </div>
+        <button id="cv-text-close" class="dialog-close" type="button" aria-label="Close CV preview">×</button>
+      </div>
+      <p class="muted">
+        Text is extracted for you to review and is not sent to an AI provider by this action.
+      </p>
+      <pre id="cv-text-content" class="cv-text-content"></pre>
+    </dialog>
+    <dialog id="uk-cv-dialog" class="cv-dialog">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">EDIT BEFORE YOU APPLY</p>
+          <h2>UK-style CV draft</h2>
+        </div>
+        <button id="uk-cv-close" class="dialog-close" type="button" aria-label="Close CV editor">×</button>
+      </div>
+      <p class="muted">
+        Edit every section and review each AI suggestion. Keep your newest role first.
+        UK CVs usually omit photographs, date of birth, marital status, nationality,
+        and full home address. Only include details you choose to share.
+      </p>
+      <form id="uk-cv-draft-form">
+        <div class="uk-cv-form-grid">
+          <label>Full name<input name="full_name" required maxlength="150" /></label>
+          <label>Target job title<input name="target_job_title" required maxlength="200" /></label>
+          <label>Email (optional)<input name="email" type="email" maxlength="254" /></label>
+          <label>Phone (optional)<input name="phone" type="tel" maxlength="50" /></label>
+          <label>Town/city (optional)<input name="location" maxlength="150" placeholder="e.g. Cardiff" /></label>
+          <label class="uk-cv-wide">Professional profile<textarea name="professional_profile" rows="4" maxlength="4000" placeholder="Write a concise profile using only accurate details."></textarea></label>
+          <label class="uk-cv-wide">Key skills<input name="skills" placeholder="Separate skills with commas" /></label>
+        </div>
+        <section class="uk-cv-section">
+          <div class="section-heading">
+            <h3>Employment history</h3>
+            <button id="uk-cv-add-experience" class="button button-secondary" type="button">Add role</button>
+          </div>
+          <div id="uk-cv-experience"></div>
+        </section>
+        <section class="uk-cv-section">
+          <div class="section-heading">
+            <h3>Education and qualifications</h3>
+            <button id="uk-cv-add-education" class="button button-secondary" type="button">Add qualification</button>
+          </div>
+          <div id="uk-cv-education"></div>
+        </section>
+        <section class="uk-cv-section">
+          <h3>Job-specific bullet suggestions</h3>
+          <p class="muted">Suggestions are evidence-grounded. Add a bullet to a role only if it accurately describes your work.</p>
+          <div id="uk-cv-suggestions"></div>
+        </section>
+        <div class="match-actions">
+          <button id="uk-cv-export" class="button button-primary" type="submit">Download editable CV (.docx)</button>
+          <span id="uk-cv-export-status" class="muted" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </dialog>
   </body>
 </html>

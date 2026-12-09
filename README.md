@@ -18,8 +18,8 @@ Next.js is intentionally not included yet.
 | Processing | Cleaning, deduplication, alias skill extraction |
 | Matching | Cached embeddings, pgvector retrieval, heuristic scorer |
 | Ranking | Grouped LightGBM LambdaRank training script |
-| API | Auth, profiles, searchable job listings, explainable matches, CV parsing, application history and reminders, feedback, privacy |
-| Tailoring | Anthropic structured output with evidence validation |
+| API | Auth, profiles, searchable job listings, explainable matches, CV text preview and parsing, application history and reminders, feedback, privacy |
+| Tailoring | Evidence-validated job-specific suggestions, editable UK-style CV drafts, Word export |
 | Analytics | Jupyter EDA/evaluation notebook and Streamlit dashboard |
 
 ## Architecture
@@ -98,8 +98,10 @@ generic invalid-credentials message. Set `APP_ENV=production` to disable
 interactive API documentation.
 
 The UI includes match exploration with in-app job details, feedback, application
-tracking, profile preferences, encrypted CV uploads, and explicit-consent CV
-parsing and tailoring.
+tracking, profile preferences, encrypted CV uploads, local CV text previews,
+and explicit-consent CV parsing and job-specific UK-style tailoring. Tailored
+drafts can be edited in the browser and exported as Word documents; review all
+claims before using them.
 The bearer token is held in the browser tab's session storage and is cleared on
 sign-out.
 

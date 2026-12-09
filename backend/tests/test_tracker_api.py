@@ -116,3 +116,36 @@ def test_application_update_does_not_duplicate_unchanged_status(monkeypatch) -> 
     )
 
     assert session.added == []
+
+
+def test_delete_application_removes_only_the_owned_tracker_record(monkeypatch) -> None:
+    application_id = uuid4()
+    user_id = uuid4()
+    application = SimpleNamespace(id=application_id, user_id=user_id)
+
+    class FakeSession:
+        deleted = None
+        committed = False
+
+        def delete(self, item):
+            self.deleted = item
+
+        def commit(self):
+            self.committed = True
+
+    session = FakeSession()
+    monkeypatch.setattr(
+        tracker,
+        "_owned_application",
+        lambda _session, _user_id, _application_id: application,
+    )
+
+    response = tracker.delete_application(
+        application_id,
+        user=SimpleNamespace(id=user_id),
+        session=session,
+    )
+
+    assert response.status_code == 204
+    assert session.deleted is application
+    assert session.committed

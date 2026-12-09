@@ -20,8 +20,10 @@ from app.api.profile import replace_user_skills
 from app.api.schemas import (
     CVDocumentResponse,
     CVParseRequest,
+    CVTextResponse,
     CVUploadResponse,
     ParsedCV,
+    UKCVDraftExportRequest,
 )
 from app.core.security import decrypt_text, encrypt_text
 from app.core.storage import EncryptedCVStorage
@@ -35,6 +37,7 @@ from app.services.cv_parser import (
     CVParsingService,
     extract_cv_text,
 )
+from app.services.uk_cv import build_uk_cv_docx
 
 router = APIRouter(prefix="/cv", tags=["cv"])
 logger = logging.getLogger(__name__)
@@ -194,6 +197,39 @@ def download_cv(
         headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(safe_filename)}"
         },
+    )
+
+
+@router.get("/{document_id}/text", response_model=CVTextResponse)
+def read_cv_text(
+    document_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_db),
+) -> CVTextResponse:
+    """Extract readable PDF/DOCX text for the owning user without AI processing."""
+    document = _owned_document(session, user.id, document_id)
+    try:
+        content = _storage.read(document.encrypted_object_key)
+        text = extract_cv_text(content, document.media_type)
+    except CVParsingError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Encrypted CV file not found") from None
+    return CVTextResponse(text=text)
+
+
+@router.post("/draft/export")
+def export_uk_cv_draft(
+    payload: UKCVDraftExportRequest,
+    _user: User = Depends(get_current_user),
+) -> Response:
+    content = build_uk_cv_docx(payload)
+    return Response(
+        content=content,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ),
+        headers={"Content-Disposition": 'attachment; filename="Seekr-UK-CV.docx"'},
     )
 
 
