@@ -14,7 +14,7 @@ Next.js is intentionally not included yet.
 |---|---|
 | Infrastructure | PostgreSQL 16 + pgvector, Redis, Docker Compose, Celery worker/Beat |
 | Schema | SQLAlchemy models and initial Alembic migration |
-| Ingestion | Adzuna and Greenhouse connectors, manual and scheduled ingestion |
+| Ingestion | Adzuna, Greenhouse, Lever, and Ashby public job-board connectors, manual and scheduled ingestion |
 | Processing | Cleaning, deduplication, alias skill extraction |
 | Matching | Cached embeddings, pgvector retrieval, heuristic scorer |
 | Ranking | Grouped LightGBM LambdaRank training script |
@@ -97,16 +97,17 @@ lookup is trimmed and case-insensitive; registration and login return the same
 generic invalid-credentials message. Set `APP_ENV=production` to disable
 interactive API documentation.
 
-The UI includes match exploration, feedback, application tracking, profile
-preferences, encrypted CV uploads, and explicit-consent CV parsing and tailoring.
+The UI includes match exploration with in-app job details, feedback, application
+tracking, profile preferences, encrypted CV uploads, and explicit-consent CV
+parsing and tailoring.
 The bearer token is held in the browser tab's session storage and is cleared on
 sign-out.
 
 ### Ingest public job listings
 
-For a one-time import, configure Adzuna credentials or public Greenhouse board
-tokens in the repository's local `.env`, install the unified dependencies for
-job embeddings, then run this command from PowerShell:
+For a one-time import, configure Adzuna credentials or public Greenhouse, Lever,
+or Ashby board mappings in the repository's local `.env`, install the unified
+dependencies for job embeddings, then run this command from PowerShell:
 
 ```powershell
 python -m pip install -r backend/requirements.txt
@@ -115,21 +116,21 @@ python backend/scripts/ingest_jobs.py --query "data scientist" --location "Londo
 ```
 
 The command uses every configured source by default. To choose sources
-explicitly, pass `--sources adzuna` or `--sources greenhouse`. Adzuna needs
+explicitly, pass `--sources greenhouse lever ashby` (or include `adzuna` if
+configured). Adzuna needs
 `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, and `ADZUNA_COUNTRY` (`gb` for the UK).
-Greenhouse needs `GREENHOUSE_BOARDS` as a JSON object mapping public board
-tokens to company names. Listings are cleaned, deduplicated, skill-tagged,
+Greenhouse, Lever, and Ashby each need a JSON environment mapping of public
+board slug to company name. Listings are cleaned, deduplicated, skill-tagged,
 embedded, and upserted into PostgreSQL.
 
 ### Schedule daily ingestion
 
 Scheduled imports use Celery with Redis as the broker. Add an explicit search
-list to `.env`; keep the default source as Greenhouse unless Adzuna credentials
-have been rotated and configured:
+list and the desired configured sources to `.env`:
 
 ```dotenv
 JOB_INGEST_SEARCHES=[{"query":"data engineer","location":"London"},{"query":"data analyst","location":"London"}]
-JOB_INGEST_SOURCES=greenhouse
+JOB_INGEST_SOURCES=greenhouse,lever,ashby
 JOB_INGEST_PAGES=2
 JOB_INGEST_HOUR_UTC=8
 JOB_INGEST_MINUTE_UTC=0
@@ -137,8 +138,8 @@ CELERY_BROKER_URL=redis://localhost:6379/0
 ```
 
 The search setting must be valid JSON. `JOB_INGEST_SOURCES` accepts
-comma-separated `greenhouse` and/or `adzuna` values. Pages are limited to 1–10;
-the daily schedule uses UTC. Scheduled ingestion raises a configuration error
+comma-separated `greenhouse`, `adzuna`, `lever`, and `ashby` values. Pages are
+limited to 1–10; the daily schedule uses UTC. Scheduled ingestion raises a configuration error
 when no searches are supplied rather than silently doing nothing.
 
 Start Redis and PostgreSQL with `docker compose up -d db redis`. In two separate
@@ -176,8 +177,16 @@ Open `backend/notebooks/job_matching_eda.ipynb` in Jupyter or VS Code. Set
 
 Adzuna requires `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, and a two-letter
 `ADZUNA_COUNTRY`. Greenhouse requires `GREENHOUSE_BOARDS` as JSON mapping board
-tokens to company names, for example `{"example":"Example Ltd"}`. Connector
-calls must respect source terms and rate limits.
+tokens to company names, for example `{"example":"Example Ltd"}`. Lever and
+Ashby use their public job-board APIs and require `LEVER_BOARDS` and
+`ASHBY_BOARDS`, respectively; each is a JSON mapping of the public board slug to
+the company name, such as `{"example":"Example Ltd"}`. Lever's optional
+`LEVER_REGION` is `global` (default) or `eu`. Add the configured providers you
+want to query to `JOB_INGEST_SOURCES`, for example
+`JOB_INGEST_SOURCES=greenhouse,lever,ashby`. Connector calls must respect source
+terms and rate limits. See the [Lever Postings API](https://github.com/Lever/postings-api)
+and [Ashby Job Postings API](https://developers.ashbyhq.com/docs/public-job-posting-api)
+documentation for locating public board slugs.
 
 CV parsing and tailoring use OpenRouter's OpenAI-compatible Chat Completions API
 and require `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`. Use an OpenRouter model slug,

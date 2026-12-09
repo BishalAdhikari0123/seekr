@@ -8,6 +8,7 @@
       content="default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
     />
     <meta name="theme-color" content="#f5f4ef" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/app_icon.png" />
     <title>Seekr — Find work that fits</title>
     <link rel="stylesheet" href="/styles.css" />
     <script src="/app.js" defer></script>
@@ -16,8 +17,7 @@
     <main id="auth-screen" class="auth-shell">
       <section class="auth-story">
         <a class="brand" href="/" aria-label="Seekr home">
-          <span class="brand-mark">s</span>
-          <span>seekr</span>
+          <img class="brand-logo" src="/app_logo_web.png" alt="" />
         </a>
         <div class="story-copy">
           <p class="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p>
@@ -90,8 +90,7 @@
     <main id="app-screen" class="app-shell hidden">
       <aside class="sidebar">
         <a class="brand" href="/" aria-label="Seekr home">
-          <span class="brand-mark">s</span>
-          <span>seekr</span>
+          <img class="brand-logo" src="/app_logo_web.png" alt="" />
         </a>
         <p class="side-label">YOUR SPACE</p>
         <nav class="nav-list" aria-label="Main navigation">
@@ -356,6 +355,22 @@
         Nothing is sent to an employer.
       </p>
       <div id="tailoring-results"></div>
+    </dialog>
+    <dialog id="job-detail-dialog" class="job-detail-dialog">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">ROLE DETAILS</p>
+          <h2 id="job-detail-title">Job details</h2>
+          <p id="job-detail-company" class="job-detail-company"></p>
+        </div>
+        <button id="job-detail-close" class="dialog-close" type="button" aria-label="Close job details">×</button>
+      </div>
+      <p id="job-detail-metadata" class="job-detail-metadata"></p>
+      <div id="job-detail-description" class="job-detail-description" aria-live="polite"></div>
+      <div class="match-actions">
+        <button id="job-detail-save" class="button button-primary" type="button">Save role</button>
+        <a id="job-detail-original" class="button button-secondary" href="#" target="_blank" rel="noopener noreferrer">View original listing ↗</a>
+      </div>
     </dialog>
   </body>
 </html>

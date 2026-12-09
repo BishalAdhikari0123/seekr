@@ -224,13 +224,18 @@ function renderMatches(matches) {
     tailor.className = "button button-secondary";
     tailor.textContent = "Tailor materials";
     tailor.addEventListener("click", () => tailorForMatch(match, tailor));
+    const quickView = document.createElement("button");
+    quickView.type = "button";
+    quickView.className = "button button-secondary";
+    quickView.textContent = "Quick view";
+    quickView.addEventListener("click", () => showJobDetails(match.job_id));
     const open = document.createElement("a");
     open.className = "button button-secondary";
     open.href = match.canonical_url;
     open.target = "_blank";
     open.rel = "noopener noreferrer";
     open.textContent = "View listing ↗";
-    actions.append(save, dismiss, tailor, open);
+    actions.append(save, dismiss, tailor, quickView, open);
 
     card.append(head);
     addTagRow(card, match.matched_skills);
@@ -338,16 +343,54 @@ function renderJobs(jobs) {
     save.className = "button button-primary";
     save.textContent = "Save role";
     save.addEventListener("click", () => saveMatch({ job_id: job.id }, save));
+    const quickView = document.createElement("button");
+    quickView.type = "button";
+    quickView.className = "button button-secondary";
+    quickView.textContent = "Quick view";
+    quickView.addEventListener("click", () => showJobDetails(job.id));
     const open = document.createElement("a");
     open.className = "button button-secondary";
     open.href = job.canonical_url;
     open.target = "_blank";
     open.rel = "noopener noreferrer";
     open.textContent = "View listing ↗";
-    actions.append(save, open);
+    actions.append(save, quickView, open);
     card.append(actions);
     container.append(card);
   });
+}
+
+async function showJobDetails(jobId) {
+  const dialog = $("#job-detail-dialog");
+  const description = $("#job-detail-description");
+  const save = $("#job-detail-save");
+  description.textContent = "Loading listing details…";
+  $("#job-detail-title").textContent = "Job details";
+  $("#job-detail-company").textContent = "";
+  $("#job-detail-metadata").textContent = "";
+  save.disabled = true;
+  save.textContent = "Save role";
+  save.onclick = null;
+  $("#job-detail-original").href = "#";
+  dialog.showModal();
+  try {
+    const job = await api(`/jobs/${encodeURIComponent(jobId)}`);
+    $("#job-detail-title").textContent = job.title;
+    $("#job-detail-company").textContent = job.company_name;
+    $("#job-detail-metadata").textContent = [
+      job.location,
+      job.work_mode,
+      formatSalary(job),
+      job.posted_at ? `Posted ${new Date(job.posted_at).toLocaleDateString()}` : "",
+      `Source: ${formatJobSource(job.source)}`,
+    ].filter(Boolean).join(" · ");
+    description.textContent = job.description || "No description was provided for this listing.";
+    $("#job-detail-original").href = job.canonical_url;
+    save.disabled = false;
+    save.onclick = () => saveMatch({ job_id: job.id }, save);
+  } catch (error) {
+    description.textContent = `Could not load this listing: ${error.message}`;
+  }
 }
 
 async function loadJobs(event) {
@@ -967,6 +1010,7 @@ $("#refresh-applications").addEventListener("click", loadApplications);
 $("#profile-form").addEventListener("submit", saveProfile);
 $("#cv-form").addEventListener("submit", uploadCV);
 $("#tailoring-close").addEventListener("click", () => $("#tailoring-dialog").close());
+$("#job-detail-close").addEventListener("click", () => $("#job-detail-dialog").close());
 async function restoreSession() {
   if (!state.token) return;
   try {

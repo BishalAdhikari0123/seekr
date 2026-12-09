@@ -41,8 +41,9 @@ a { color: var(--green); }
   color: #f5f4ef;
   background: #355d4d;
 }
-.brand { display: inline-flex; align-items: center; gap: 11px; width: fit-content; color: inherit; text-decoration: none; font: 800 24px/1 "Segoe UI", sans-serif; letter-spacing: -1.2px; }
-.brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border: 1.5px solid currentColor; border-radius: 12px 12px 12px 3px; font-size: 19px; }
+.brand { display: inline-flex; align-items: center; width: fit-content; color: inherit; text-decoration: none; }
+.brand-logo { display: block; width: 126px; height: auto; object-fit: contain; }
+.auth-story .brand-logo { padding: 4px; border-radius: 10px; background: var(--white); }
 .story-copy { position: relative; z-index: 1; max-width: 500px; margin: auto 0; padding: 60px 0 105px; }
 .eyebrow { margin: 0 0 13px; color: #9ab0a0; font-size: 10px; font-weight: 700; letter-spacing: 1.7px; }
 .story-copy h1 { margin: 0; font: 500 clamp(43px, 5.2vw, 68px)/1.07 "Segoe UI", sans-serif; letter-spacing: -3.2px; }
@@ -85,6 +86,7 @@ input::placeholder { color: #a4aaa4; }
 .app-shell { min-height: 100vh; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 2; display: flex; width: 240px; flex-direction: column; padding: 30px 19px 18px; border-right: 1px solid var(--line); background: #fbfaf6; }
 .sidebar .brand { margin: 0 0 54px 8px; color: var(--green); }
+.sidebar .brand-logo { width: 108px; }
 .side-label { margin: 0 0 12px 11px; color: #a0a8a0; font-size: 9px; font-weight: 700; letter-spacing: 1.5px; }
 .nav-list { display: grid; gap: 5px; }
 .nav-item { display: flex; min-height: 42px; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 7px; color: #647069; text-align: left; background: transparent; font-size: 12px; font-weight: 600; }
@@ -183,6 +185,13 @@ input::placeholder { color: #a4aaa4; }
 .cv-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .cv-actions .button { min-height: 31px; padding: 0 9px; font-size: 9px; }
 .tailoring-dialog { width: min(720px, calc(100vw - 30px)); max-height: 85vh; padding: 25px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--white); box-shadow: var(--shadow); }
+.job-detail-dialog { width: min(820px, calc(100vw - 30px)); max-height: 88vh; padding: 25px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--white); box-shadow: var(--shadow); }
+.job-detail-dialog::backdrop { background: rgba(26, 38, 32, .5); }
+.job-detail-dialog h2 { margin: 0; font: 700 20px "Segoe UI", sans-serif; }
+.job-detail-company { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.job-detail-metadata { margin: 18px 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); color: #647069; font-size: 11px; line-height: 1.6; }
+.job-detail-description { min-height: 120px; max-height: 55vh; overflow: auto; color: #46534b; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.75; }
+.job-detail-dialog .match-actions { margin-top: 20px; }
 .tailoring-dialog::backdrop { background: rgba(26, 38, 32, .5); }
 .tailoring-dialog h2 { margin: 0; font: 700 20px "Segoe UI", sans-serif; }
 .tailoring-dialog h3 { margin: 22px 0 10px; font-size: 13px; }
@@ -205,8 +214,7 @@ input::placeholder { color: #a4aaa4; }
 @media (max-width: 680px) {
   .auth-shell { display: block; }
   .auth-story { min-height: 270px; padding: 23px 24px 25px; }
-  .auth-story .brand { font-size: 20px; }
-  .auth-story .brand-mark { width: 30px; height: 30px; }
+  .auth-story .brand-logo { width: 105px; }
   .story-copy { padding: 44px 0 45px; }
   .story-copy h1 { font-size: 43px; letter-spacing: -2px; }
   .story-description { margin-top: 13px; font-size: 13px; }
@@ -215,8 +223,8 @@ input::placeholder { color: #a4aaa4; }
   .auth-panel { padding: 38px 23px; }
   .auth-card h2 { font-size: 27px; }
   .sidebar { position: sticky; inset: 0 0 auto; width: 100%; height: auto; flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .sidebar .brand { flex: 0 0 auto; margin: 0 6px 0 0; font-size: 20px; }
-  .sidebar .brand-mark { width: 29px; height: 29px; }
+  .sidebar .brand { flex: 0 0 auto; margin: 0 6px 0 0; }
+  .sidebar .brand-logo { width: 70px; }
   .side-label, .sidebar-bottom, .privacy-card { display: none; }
   .nav-list { display: flex; flex: 1; justify-content: flex-end; gap: 3px; }
   .nav-item { min-height: 36px; gap: 5px; padding: 0 8px; font-size: 10px; }

@@ -3,17 +3,44 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
-from app.api.schemas import JobListingResponse
+from app.api.schemas import JobDetailResponse, JobListingResponse
 from app.db.session import get_db
 from app.models.entities import Job, User
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+
+@router.get("/{job_id}", response_model=JobDetailResponse)
+def get_job(
+    job_id: UUID,
+    _user: User = Depends(get_current_user),
+    session: Session = Depends(get_db),
+) -> JobDetailResponse:
+    job = session.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return JobDetailResponse(
+        id=job.id,
+        title=job.title,
+        company_name=job.company_name,
+        source=job.source,
+        canonical_url=job.canonical_url,
+        location=job.location,
+        work_mode=job.work_mode,
+        minimum_salary=job.minimum_salary,
+        maximum_salary=job.maximum_salary,
+        salary_currency=job.salary_currency,
+        salary_period=job.salary_period,
+        posted_at=job.posted_at,
+        description=job.description,
+    )
 
 
 @router.get("", response_model=list[JobListingResponse])

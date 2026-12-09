@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.api.jobs import search_jobs
+from app.api.jobs import get_job, search_jobs
 
 
 def test_job_search_applies_filters_and_returns_listing_fields() -> None:
@@ -92,3 +92,47 @@ def test_job_salary_sort_requires_a_currency() -> None:
         )
 
     assert raised.value.status_code == 422
+
+
+def test_job_detail_returns_full_description() -> None:
+    job_id = uuid4()
+    job = SimpleNamespace(
+        id=job_id,
+        title="Senior Data Analyst",
+        company_name="Example Ltd",
+        source="greenhouse",
+        canonical_url="https://example.test/jobs/1",
+        location="London",
+        work_mode="hybrid",
+        minimum_salary=Decimal("65000"),
+        maximum_salary=Decimal("85000"),
+        salary_currency="GBP",
+        salary_period="year",
+        posted_at=datetime(2026, 11, 30, tzinfo=timezone.utc),
+        description="Build reports and partner with product teams.",
+    )
+
+    class FakeSession:
+        def get(self, model, identifier):
+            assert identifier == job_id
+            return job
+
+    result = get_job(
+        job_id=job_id,
+        _user=SimpleNamespace(id=uuid4()),
+        session=FakeSession(),
+    )
+
+    assert result.description == job.description
+    assert result.title == job.title
+
+
+def test_job_detail_returns_404_for_unknown_job() -> None:
+    with pytest.raises(HTTPException) as raised:
+        get_job(
+            job_id=uuid4(),
+            _user=SimpleNamespace(id=uuid4()),
+            session=SimpleNamespace(get=lambda *_args: None),
+        )
+
+    assert raised.value.status_code == 404

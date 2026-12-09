@@ -242,3 +242,7 @@ class JobListingResponse(BaseModel):
     salary_currency: str | None
     salary_period: str | None
     posted_at: datetime | None
+
+
+class JobDetailResponse(JobListingResponse):
+    description: str

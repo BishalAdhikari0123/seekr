@@ -29,6 +29,17 @@ def test_configured_searches_parses_trimmed_query_and_location(
     ]
 
 
+def test_configured_sources_accepts_all_public_providers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "JOB_INGEST_SOURCES",
+        "greenhouse, adzuna, lever, ashby",
+    )
+
+    assert tasks._configured_sources() == ("greenhouse", "adzuna", "lever", "ashby")
+
+
 @pytest.mark.parametrize(
     ("raw", "message"),
     [

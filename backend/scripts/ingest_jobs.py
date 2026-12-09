@@ -32,7 +32,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--sources",
         nargs="+",
-        choices=("adzuna", "greenhouse"),
+        choices=("adzuna", "greenhouse", "lever", "ashby"),
         help="Sources to query; defaults to all sources configured in .env.",
     )
     parser.add_argument(

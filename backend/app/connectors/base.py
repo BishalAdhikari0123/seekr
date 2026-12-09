@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
+import os
 from datetime import datetime
 from decimal import Decimal
-from typing import Protocol
+from typing import Mapping, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -59,3 +61,36 @@ def raise_for_source_status(source: str, status_code: int) -> None:
         raise ConnectorError(f"{source} API rate-limited the request (HTTP 429)")
     if status_code < 200 or status_code >= 300:
         raise ConnectorError(f"{source} API returned HTTP {status_code}")
+
+
+def load_board_mapping(variable: str, source: str) -> dict[str, str]:
+    value = os.getenv(variable)
+    if not value:
+        raise ValueError(f"{variable} must configure public board slugs and company names")
+    try:
+        boards = json.loads(value)
+    except json.JSONDecodeError:
+        raise ValueError(f"{variable} must be a JSON object") from None
+    if not isinstance(boards, dict) or not all(
+        isinstance(slug, str) and isinstance(company, str)
+        for slug, company in boards.items()
+    ):
+        raise ValueError(f"{variable} must map board-slug strings to company names")
+    return validate_board_mapping(boards, source)
+
+
+def validate_board_mapping(boards: Mapping[str, str], source: str) -> dict[str, str]:
+    if not boards:
+        raise ValueError(f"At least one {source} board slug and company name is required")
+    normalized: dict[str, str] = {}
+    for slug, company in boards.items():
+        clean_slug = slug.strip()
+        clean_company = company.strip()
+        if not clean_slug or not clean_company:
+            raise ValueError(f"{source} board slugs and company names must be non-empty")
+        if len(clean_slug) > 150 or len(clean_company) > 255:
+            raise ValueError(f"{source} board slugs or company names exceed supported limits")
+        if clean_slug in normalized:
+            raise ValueError(f"{source} board slugs must be unique")
+        normalized[clean_slug] = clean_company
+    return normalized

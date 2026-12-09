@@ -11,10 +11,12 @@ from sqlalchemy.orm import Session
 
 from app.connectors import (
     AdzunaConnector,
+    AshbyConnector,
     ConnectorError,
     GreenhouseConnector,
     JobConnector,
     JobSearchQuery,
+    LeverConnector,
     RawJob,
 )
 from app.core.environment import load_local_environment
@@ -31,7 +33,7 @@ from app.services.embeddings import (
 logger = logging.getLogger("seekr.ingest")
 _PAGE_SIZE = 50
 _MAX_PAGES = 10
-_SOURCES = ("adzuna", "greenhouse")
+_SOURCES = ("adzuna", "greenhouse", "lever", "ashby")
 
 
 def configured_connectors(
@@ -44,6 +46,8 @@ def configured_connectors(
             for name in ("ADZUNA_APP_ID", "ADZUNA_APP_KEY", "ADZUNA_COUNTRY")
         ),
         "greenhouse": bool(os.getenv("GREENHOUSE_BOARDS", "").strip()),
+        "lever": bool(os.getenv("LEVER_BOARDS", "").strip()),
+        "ashby": bool(os.getenv("ASHBY_BOARDS", "").strip()),
     }
     selected_sources = list(requested_sources) if requested_sources else [
         name for name, available in available_sources.items() if available
@@ -51,7 +55,7 @@ def configured_connectors(
     if not selected_sources:
         raise ValueError(
             "No job sources are configured. Set Adzuna credentials or "
-            "GREENHOUSE_BOARDS in .env."
+            "GREENHOUSE_BOARDS, LEVER_BOARDS, or ASHBY_BOARDS in .env."
         )
 
     connectors: list[JobConnector] = []
@@ -64,8 +68,12 @@ def configured_connectors(
             )
         if source == "adzuna":
             connectors.append(AdzunaConnector.from_env())
-        else:
+        elif source == "greenhouse":
             connectors.append(GreenhouseConnector.from_env())
+        elif source == "lever":
+            connectors.append(LeverConnector.from_env())
+        else:
+            connectors.append(AshbyConnector.from_env())
     return connectors
 
 

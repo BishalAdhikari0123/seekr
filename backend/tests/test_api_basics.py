@@ -29,6 +29,7 @@ def test_health_endpoint_openapi_and_auth_protection(monkeypatch) -> None:
             response = await client.get("/health")
             home = await client.get("/")
             privacy = await client.get("/privacy.html")
+            favicon = await client.get("/app_icon.png")
             openapi = await client.get("/openapi.json")
             protected = await client.get(
                 "/auth/me",
@@ -42,10 +43,10 @@ def test_health_endpoint_openapi_and_auth_protection(monkeypatch) -> None:
                     "grant_type": "test-password",
                 },
             )
-            return response, home, privacy, openapi, protected, bad_grant
+            return response, home, privacy, favicon, openapi, protected, bad_grant
 
     try:
-        response, home, privacy, openapi, protected, bad_grant = asyncio.run(
+        response, home, privacy, favicon, openapi, protected, bad_grant = asyncio.run(
             request_routes()
         )
     finally:
@@ -56,12 +57,17 @@ def test_health_endpoint_openapi_and_auth_protection(monkeypatch) -> None:
     assert home.status_code == 200
     assert "Sign in to Seekr" in home.text
     assert privacy.status_code == 200
+    assert 'href="/app_icon.png"' in home.text
+    assert 'href="/app_icon.png"' in privacy.text
+    assert favicon.status_code == 200
+    assert favicon.headers["content-type"] == "image/png"
     assert openapi.status_code == 200
     assert "/auth/login" in openapi.json()["paths"]
     assert "/cv/{document_id}/parse" in openapi.json()["paths"]
     assert "/tailoring" in openapi.json()["paths"]
     assert "/applications" in openapi.json()["paths"]
     assert "/jobs" in openapi.json()["paths"]
+    assert "/jobs/{job_id}" in openapi.json()["paths"]
     token_schema_ref = openapi.json()["paths"]["/auth/token"]["post"][
         "requestBody"
     ]["content"]["application/x-www-form-urlencoded"]["schema"]["$ref"]
